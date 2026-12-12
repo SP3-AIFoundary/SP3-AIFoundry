@@ -1,0 +1,56 @@
+package com.sp3.foundry.platform.common.error;
+
+import com.sp3.foundry.platform.common.api.FieldIssue;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+
+/** Business or request error that maps one-to-one onto the API error contract. */
+public class ApiException extends RuntimeException {
+
+    private final HttpStatus status;
+    private final String code;
+    private final List<FieldIssue> details;
+
+    private ApiException(HttpStatus status, String code, String message, List<FieldIssue> details) {
+        super(message);
+        this.status = status;
+        this.code = code;
+        this.details = details == null ? List.of() : List.copyOf(details);
+    }
+
+    public HttpStatus status() {
+        return status;
+    }
+
+    public String code() {
+        return code;
+    }
+
+    public List<FieldIssue> details() {
+        return details;
+    }
+
+    public static ApiException badRequest(String code, String message, List<FieldIssue> details) {
+        return new ApiException(HttpStatus.BAD_REQUEST, code, message, details);
+    }
+
+    public static ApiException validation(String field, String message) {
+        return badRequest("VALIDATION_FAILED", "The request is invalid.", List.of(new FieldIssue(field, message)));
+    }
+
+    public static ApiException forbidden(String code, String message) {
+        return new ApiException(HttpStatus.FORBIDDEN, code, message, null);
+    }
+
+    public static ApiException notFound(String code, String message) {
+        return new ApiException(HttpStatus.NOT_FOUND, code, message, null);
+    }
+
+    public static ApiException conflict(String code, String message) {
+        return new ApiException(HttpStatus.CONFLICT, code, message, null);
+    }
+
+    public static ApiException preconditionRequired(String code, String message) {
+        return new ApiException(HttpStatus.PRECONDITION_REQUIRED, code, message, null);
+    }
+}

@@ -1,0 +1,21 @@
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="app-header">
+  <a class="brand" routerLink="/tenants">SP3 AI Foundry <span class="brand-sub">Platform Admin</span></a>
+  <nav aria-label="Primary">
+    <a routerLink="/tenants" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }">Tenants</a>
+  </nav>
+</header>
+
+<div class="notice-region" role="status" aria-live="polite">
+  @if (notice.current(); as n) {
+    <div class="notice" [attr.data-kind]="n.kind">
+      <span>{{ n.text }}</span>
+      <button type="button" class="link" (click)="notice.dismiss()" aria-label="Dismiss message">Dismiss</button>
+    </div>
+  }
+</div>
+
+<main id="main" tabindex="-1">
+  <router-outlet />
+</main>

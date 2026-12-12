@@ -1,0 +1,121 @@
+<div class="page-head">
+  <h1>Tenants</h1>
+  <a class="btn primary" routerLink="/tenants/new">Create tenant</a>
+</div>
+
+<form class="card filters" role="search" aria-label="Filter tenants" (submit)="$event.preventDefault()">
+  <div class="field">
+    <label for="f-q">Search name or slug</label>
+    <input
+      #qBox
+      id="f-q"
+      type="search"
+      maxlength="100"
+      autocomplete="off"
+      [value]="query().q ?? ''"
+      (input)="onSearch(qBox.value)"
+    />
+  </div>
+  <div class="field">
+    <label for="f-status">Status</label>
+    <select #statusBox id="f-status" [value]="query().status ?? ''" (change)="onStatus(statusBox.value)">
+      <option value="">All statuses</option>
+      @for (s of statuses; track s) {
+        <option [value]="s" [selected]="query().status === s">{{ statusLabel[s] }}</option>
+      }
+    </select>
+  </div>
+  <div class="field">
+    <label for="f-from">Created from</label>
+    <input #fromBox id="f-from" type="date" [value]="query().createdFrom ?? ''" (change)="onFrom(fromBox.value)" />
+  </div>
+  <div class="field">
+    <label for="f-to">Created to</label>
+    <input #toBox id="f-to" type="date" [value]="query().createdTo ?? ''" (change)="onTo(toBox.value)" />
+  </div>
+  @if (filtersActive()) {
+    <button type="button" (click)="clearFilters()">Clear filters</button>
+  }
+</form>
+
+<p class="sr-only" role="status" aria-live="polite">{{ liveMessage() }}</p>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading tenants">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (data(); as d) {
+      @if (d.items.length === 0) {
+        @if (filtersActive()) {
+          <app-state-message kind="empty" heading="No tenants match your filters" message="Try a different search or clear the filters.">
+            <button type="button" (click)="clearFilters()">Clear filters</button>
+          </app-state-message>
+        } @else {
+          <app-state-message kind="empty" heading="No tenants yet" message="Create the first tenant to onboard a customer organisation.">
+            <a class="btn primary" routerLink="/tenants/new">Create tenant</a>
+          </app-state-message>
+        }
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Tenants</caption>
+            <thead>
+              <tr>
+                @for (c of columns; track c.field) {
+                  <th scope="col" [attr.aria-sort]="ariaSort(c.field)">
+                    <button type="button" (click)="toggleSort(c.field)">
+                      {{ c.label }}
+                      @if (sortField() === c.field) {
+                        <span aria-hidden="true">{{ sortDir() === 'asc' ? ' ▲' : ' ▼' }}</span>
+                      }
+                    </button>
+                  </th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of d.items; track t.tenantId) {
+                <tr>
+                  <td><a [routerLink]="['/tenants', t.tenantId]">{{ t.name }}</a></td>
+                  <td><code>{{ t.slug }}</code></td>
+                  <td><app-status-badge [status]="t.status" /></td>
+                  <td><time [attr.datetime]="t.createdAt">{{ t.createdAt | date: 'medium' }}</time></td>
+                  <td><time [attr.datetime]="t.updatedAt">{{ t.updatedAt | date: 'medium' }}</time></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <nav class="pager" aria-label="Pagination">
+          <span>{{ rangeText() }}</span>
+          <span class="size">
+            <label for="f-size">Rows per page</label>
+            <select #sizeBox id="f-size" (change)="onSize(sizeBox.value)">
+              @for (n of pageSizes; track n) {
+                <option [value]="n" [selected]="n === d.size">{{ n }}</option>
+              }
+            </select>
+          </span>
+          <span class="actions">
+            <button type="button" [disabled]="d.page <= 0" (click)="goToPage(d.page - 1)">Previous</button>
+            <span aria-live="polite">Page {{ d.page + 1 }} of {{ d.totalPages }}</span>
+            <button type="button" [disabled]="d.page + 1 >= d.totalPages" (click)="goToPage(d.page + 1)">Next</button>
+          </span>
+        </nav>
+      }
+    }
+  }
+}

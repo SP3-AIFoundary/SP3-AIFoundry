@@ -1,0 +1,145 @@
+<p><a routerLink="/tenants">&larr; Back to tenants</a></p>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading tenant">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="problem()?.kind === 'not-found' ? 'Tenant not found' : v.heading" [message]="problem()?.kind === 'not-found' ? 'This tenant does not exist or the link is wrong.' : v.message" [traceId]="problem()?.traceId ?? null">
+        @if (problem()?.kind !== 'not-found') {
+          <button type="button" class="primary" (click)="reload()">Try again</button>
+        }
+        <a class="btn" routerLink="/tenants">Back to tenants</a>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (tenant(); as t) {
+      <div class="page-head">
+        <h1>{{ t.name }}</h1>
+        <app-status-badge [status]="t.status" />
+      </div>
+
+      <section class="card" aria-labelledby="summary-h">
+        <h2 id="summary-h">Summary</h2>
+        <dl class="details">
+          <dt>Tenant ID</dt><dd><code>{{ t.tenantId }}</code></dd>
+          <dt>Slug</dt><dd><code>{{ t.slug }}</code></dd>
+          <dt>Status</dt><dd>{{ statusLabel[t.status] }}</dd>
+          <dt>Owner contact</dt><dd>{{ t.ownerContactEmail }}</dd>
+          <dt>Description</dt><dd>{{ t.description || '—' }}</dd>
+          <dt>Created</dt><dd><time [attr.datetime]="t.createdAt">{{ t.createdAt | date: 'medium' }}</time> by <code>{{ t.createdBy }}</code></dd>
+          <dt>Last updated</dt><dd><time [attr.datetime]="t.updatedAt">{{ t.updatedAt | date: 'medium' }}</time> by <code>{{ t.updatedBy }}</code></dd>
+        </dl>
+      </section>
+
+      <section class="card" aria-labelledby="status-h">
+        <h2 id="status-h">Lifecycle status</h2>
+        @if (t.allowedTransitions.length > 0) {
+          <p class="hint">Available changes for a {{ statusLabel[t.status] }} tenant:</p>
+          <div class="actions">
+            @for (target of t.allowedTransitions; track target) {
+              <button type="button" [class.danger]="target === 'CLOSED'" (click)="openStatus(target)">
+                {{ transitionLabel(t.status, target) }}
+              </button>
+            }
+          </div>
+        } @else {
+          <p>No further status changes are possible for a {{ statusLabel[t.status] }} tenant.</p>
+        }
+      </section>
+
+      <section class="card" aria-labelledby="edit-h">
+        <h2 id="edit-h">Details</h2>
+        @if (isClosed()) {
+          <p class="hint">A closed tenant can no longer be edited.</p>
+        }
+        @if (editBanner(); as b) {
+          <div class="banner" role="alert" tabindex="-1">
+            <strong>{{ b.view.heading }}.</strong> {{ b.view.message }}
+            @if (b.traceId) {
+              <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+            }
+            @if (b.stale) {
+              <div class="actions"><button type="button" (click)="reload()">Reload tenant</button></div>
+            }
+          </div>
+        }
+        <form [formGroup]="form" (ngSubmit)="save()" novalidate aria-labelledby="edit-h">
+          <div class="field">
+            <label for="e-name">Name</label>
+            <input id="e-name" formControlName="name" autocomplete="off" [attr.maxlength]="limits.nameMax"
+              [attr.aria-invalid]="editError('name') ? 'true' : null"
+              [attr.aria-describedby]="editError('name') ? 'e-name-err' : null" />
+            @if (editError('name'); as msg) { <p class="error-text" id="e-name-err">{{ msg }}</p> }
+          </div>
+          <div class="field">
+            <label for="e-email">Owner contact e-mail</label>
+            <input id="e-email" type="email" formControlName="ownerContactEmail" autocomplete="off" [attr.maxlength]="limits.emailMax"
+              [attr.aria-invalid]="editError('ownerContactEmail') ? 'true' : null"
+              [attr.aria-describedby]="editError('ownerContactEmail') ? 'e-email-err' : null" />
+            @if (editError('ownerContactEmail'); as msg) { <p class="error-text" id="e-email-err">{{ msg }}</p> }
+          </div>
+          <div class="field">
+            <label for="e-desc">Description</label>
+            <textarea id="e-desc" rows="3" formControlName="description" [attr.maxlength]="limits.descriptionMax"
+              [attr.aria-invalid]="editError('description') ? 'true' : null"
+              [attr.aria-describedby]="editError('description') ? 'e-desc-err' : null"></textarea>
+            @if (editError('description'); as msg) { <p class="error-text" id="e-desc-err">{{ msg }}</p> }
+          </div>
+          <p class="hint">The slug <code>{{ t.slug }}</code> cannot be changed.</p>
+          @if (!isClosed()) {
+            <div class="actions">
+              <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save changes' }}</button>
+            </div>
+          }
+        </form>
+      </section>
+
+      <dialog #statusDialog aria-labelledby="status-dialog-title" (close)="onDialogClosed()">
+        @if (pending(); as target) {
+          <form (submit)="confirmStatus(); $event.preventDefault()" novalidate>
+            <h2 id="status-dialog-title">{{ transitionLabel(t.status, target) }}</h2>
+            <p>{{ transitionDescription(t.status, target) }}</p>
+            @if (target === 'CLOSED') {
+              <p class="warning" role="note"><strong>This cannot be undone.</strong> A closed tenant can never be reactivated.</p>
+            }
+            @if (statusBanner(); as b) {
+              <div class="banner" role="alert">
+                <strong>{{ b.view.heading }}.</strong> {{ b.view.message }}
+                @if (b.traceId) {
+                  <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+                }
+                @if (b.stale) {
+                  <div class="actions"><button type="button" (click)="reloadAfterConflict()">Reload tenant</button></div>
+                }
+              </div>
+            }
+            <div class="field">
+              <label for="s-reason">
+                Reason
+                @if (reasonRequired(target)) { <span class="required-mark" aria-hidden="true">*</span><span class="sr-only">(required)</span> }
+                @else { <span class="muted">(optional)</span> }
+              </label>
+              <textarea id="s-reason" rows="3" [formControl]="reason" [attr.maxlength]="limits.reasonMax"
+                [attr.aria-invalid]="reasonError() ? 'true' : null"
+                [attr.aria-describedby]="reasonError() ? 's-reason-err' : null"></textarea>
+              @if (reasonError(); as msg) { <p class="error-text" id="s-reason-err">{{ msg }}</p> }
+            </div>
+            <div class="actions">
+              <button type="button" (click)="cancelStatus()">Cancel</button>
+              <button type="submit" [class.danger]="target === 'CLOSED'" [class.primary]="target !== 'CLOSED'" [disabled]="statusSubmitting()">
+                {{ statusSubmitting() ? 'Working…' : 'Confirm' }}
+              </button>
+            </div>
+          </form>
+        }
+      </dialog>
+    }
+  }
+}

@@ -1,0 +1,15 @@
+# Secrets / local environment
+.env
+*.local
+
+# Java / Maven
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+
+# Node / Angular
+node_modules/
+dist/
+.angular/

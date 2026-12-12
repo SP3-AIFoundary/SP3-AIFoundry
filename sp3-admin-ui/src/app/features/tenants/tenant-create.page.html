@@ -1,0 +1,91 @@
+<div class="page-head">
+  <h1>Create tenant</h1>
+  <a class="btn" routerLink="/tenants">Cancel</a>
+</div>
+
+@if (banner(); as b) {
+  <div class="banner" role="alert" tabindex="-1">
+    <strong>{{ b.heading }}.</strong> {{ b.message }}
+    @if (b.traceId) {
+      <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+    }
+  </div>
+}
+
+<form class="card" [formGroup]="form" (ngSubmit)="submit()" novalidate aria-label="Create tenant">
+  <p class="hint">Fields marked <span class="required-mark" aria-hidden="true">*</span><span class="sr-only">with an asterisk</span> are required. The tenant is created in <strong>Pending</strong> status.</p>
+
+  <div class="field">
+    <label for="c-name">Name <span class="required-mark" aria-hidden="true">*</span></label>
+    <input
+      id="c-name"
+      formControlName="name"
+      autocomplete="off"
+      [attr.maxlength]="limits.nameMax"
+      [attr.aria-invalid]="errorFor('name') ? 'true' : null"
+      [attr.aria-describedby]="errorFor('name') ? 'c-name-err' : null"
+    />
+    @if (errorFor('name'); as msg) {
+      <p class="error-text" id="c-name-err">{{ msg }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="c-slug">Slug <span class="required-mark" aria-hidden="true">*</span></label>
+    <input
+      id="c-slug"
+      formControlName="slug"
+      autocomplete="off"
+      autocapitalize="none"
+      spellcheck="false"
+      [attr.maxlength]="limits.slugMax"
+      [attr.aria-invalid]="errorFor('slug') ? 'true' : null"
+      [attr.aria-describedby]="errorFor('slug') ? 'c-slug-hint c-slug-err' : 'c-slug-hint'"
+    />
+    <span class="hint" id="c-slug-hint">
+      {{ limits.slugMin }}-{{ limits.slugMax }} characters: lowercase letters, digits and hyphens. It identifies the tenant and cannot be changed later.
+    </span>
+    @if (errorFor('slug'); as msg) {
+      <p class="error-text" id="c-slug-err">{{ msg }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="c-email">Owner contact e-mail <span class="required-mark" aria-hidden="true">*</span></label>
+    <input
+      id="c-email"
+      type="email"
+      formControlName="ownerContactEmail"
+      autocomplete="off"
+      [attr.maxlength]="limits.emailMax"
+      [attr.aria-invalid]="errorFor('ownerContactEmail') ? 'true' : null"
+      [attr.aria-describedby]="errorFor('ownerContactEmail') ? 'c-email-hint c-email-err' : 'c-email-hint'"
+    />
+    <span class="hint" id="c-email-hint">The customer administrator for this tenant. No invitation is sent yet.</span>
+    @if (errorFor('ownerContactEmail'); as msg) {
+      <p class="error-text" id="c-email-err">{{ msg }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="c-desc">Description</label>
+    <textarea
+      id="c-desc"
+      rows="3"
+      formControlName="description"
+      [attr.maxlength]="limits.descriptionMax"
+      [attr.aria-invalid]="errorFor('description') ? 'true' : null"
+      [attr.aria-describedby]="errorFor('description') ? 'c-desc-err' : null"
+    ></textarea>
+    @if (errorFor('description'); as msg) {
+      <p class="error-text" id="c-desc-err">{{ msg }}</p>
+    }
+  </div>
+
+  <div class="actions">
+    <button type="submit" class="primary" [disabled]="submitting()">
+      {{ submitting() ? 'Creating…' : 'Create tenant' }}
+    </button>
+    <a class="btn" routerLink="/tenants">Cancel</a>
+  </div>
+</form>

@@ -1,0 +1,23 @@
+# Local development database only. Cloud (GCP) deployment is handled in the deployment epic.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in .env}
+      POSTGRES_DB: SP3AIFoundry
+      SP3_MIGRATOR_PASSWORD: ${SP3_MIGRATOR_PASSWORD:?set SP3_MIGRATOR_PASSWORD in .env}
+      SP3_APP_PASSWORD: ${SP3_APP_PASSWORD:?set SP3_APP_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - sp3_pgdata:/var/lib/postgresql/data
+      - ./initdb/00-roles.sh:/docker-entrypoint-initdb.d/00-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d SP3AIFoundry"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  sp3_pgdata:
