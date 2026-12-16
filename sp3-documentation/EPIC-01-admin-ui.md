@@ -68,10 +68,8 @@ not found, activate, reason required, cancel, version conflict, invalid transiti
 
 | Item | Status |
 |---|---|
-| Syntax check of all TypeScript with `tsc` 6.0.3 | Done: no syntax errors. Type-checking against Angular **not possible** here (packages not installable). |
-| Regex and date helpers sanity-checked in Node | Done |
-| `npm install`, `ng build`, `ng test` | **NOT RUN** (no registry access) |
-| Templates compiled (strictTemplates) | **NOT RUN** |
+| `npm test` (Vitest, 7 files) | 61 passed (developer's machine) |
+| `npm run build` | Succeeded (initial bundle 278.15 kB raw, 76.93 kB transferred) |
 | Real browser check, end-to-end against the API, accessibility audit | **NOT DONE** |
 
 If a CLI-version mismatch breaks the config files (`angular.json`, tsconfig, unit-test builder options), generate a fresh project with

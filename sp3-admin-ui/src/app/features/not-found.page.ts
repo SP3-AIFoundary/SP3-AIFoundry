@@ -8,7 +8,7 @@ import { StateMessage } from '../shared/state-message';
   imports: [RouterLink, StateMessage],
   template: `
     <app-state-message kind="error" heading="Page not found" message="This page does not exist.">
-      <a class="btn" routerLink="/tenants">Go to tenants</a>
+      <a class="btn" routerLink="/">Go to start</a>
     </app-state-message>
   `,
 })

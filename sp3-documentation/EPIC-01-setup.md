@@ -89,3 +89,19 @@ Runtime and migrator users must be different roles; using one owner account for 
 
 The service starts, migrates the schema and serves API docs at `/swagger-ui.html` (local profile only).
 Until EPIC-02 provides an identity provider, every `/api/v1/**` call returns 401 by design.
+
+## EPIC-02: sign-in key and first administrator (local development)
+
+1. Create a signing key **outside the repository** (OpenSSL 3, for example from Git for Windows: `C:\Program Files\Git\usr\bin\openssl.exe`):
+   `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out C:\sp3-secrets\sp3-jwt-private.pem`
+   `*.pem` is git-ignored as a safety net, but do not keep the file in the repo folder.
+2. Set the environment for the service (PowerShell, same terminal that starts it):
+   ```
+   $env:SP3_JWT_PRIVATE_KEY_FILE = "C:\sp3-secrets\sp3-jwt-private.pem"
+   $env:SP3_BOOTSTRAP_ADMIN_EMAIL = "you@yourcompany.com"
+   $env:SP3_BOOTSTRAP_ADMIN_PASSWORD = "<a strong password of 12+ characters>"
+   ```
+3. Start the service (`local` profile). Log shows that the initial platform administrator was created. Then **remove the two bootstrap variables**
+   (`Remove-Item Env:SP3_BOOTSTRAP_ADMIN_EMAIL, Env:SP3_BOOTSTRAP_ADMIN_PASSWORD`).
+4. The first sign-in must be followed by `POST /api/v1/auth/change-password`; until then the account has no permissions.
+5. Tests need no key: `AuthApiIT` generates its own in memory.

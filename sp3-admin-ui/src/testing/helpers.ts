@@ -1,3 +1,4 @@
+import { LoginResponse, SessionUser } from '../app/core/auth/auth.models';
 import { Tenant } from '../app/features/tenants/tenant.models';
 
 export function makeTenant(overrides: Partial<Tenant> = {}): Tenant {
@@ -56,5 +57,33 @@ export function installDialogPolyfill(): void {
       this.removeAttribute('open');
       this.dispatchEvent(new Event('close'));
     }
+  };
+}
+
+export function makeSessionUser(overrides: Partial<SessionUser> = {}): SessionUser {
+  return {
+    userId: 'user-1',
+    email: 'ada@sp3.test',
+    displayName: 'Ada Admin',
+    userType: 'PLATFORM',
+    tenantId: null,
+    mustChangePassword: false,
+    roles: ['PLATFORM_ADMIN'],
+    permissions: ['PLATFORM_TENANT_READ', 'PLATFORM_TENANT_MANAGE'],
+    ...overrides,
+  };
+}
+
+export function makeLoginResponse(
+  overrides: Partial<Omit<LoginResponse, 'user'>> & { user?: Partial<SessionUser> } = {},
+): LoginResponse {
+  const user = makeSessionUser(overrides.user);
+  return {
+    accessToken: 'tok-1',
+    tokenType: 'Bearer',
+    expiresIn: 900,
+    mustChangePassword: user.mustChangePassword,
+    ...overrides,
+    user,
   };
 }

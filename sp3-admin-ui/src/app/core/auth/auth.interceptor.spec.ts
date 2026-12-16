@@ -40,4 +40,22 @@ describe('authInterceptor', () => {
     expect(req.request.headers.has('Authorization')).toBe(false);
     req.flush({});
   });
+
+  it('never attaches the token to the public authentication calls', () => {
+    const { http, ctrl } = setup({ getAccessToken: () => of('tok-1') });
+    for (const path of ['login', 'refresh', 'logout', 'invitations/accept']) {
+      http.post(`/api/v1/auth/${path}`, {}).subscribe();
+      const req = ctrl.expectOne(`/api/v1/auth/${path}`);
+      expect(req.request.headers.has('Authorization')).toBe(false);
+      req.flush({});
+    }
+  });
+
+  it('does attach the token to authenticated auth calls such as change-password', () => {
+    const { http, ctrl } = setup({ getAccessToken: () => of('tok-1') });
+    http.post('/api/v1/auth/change-password', {}).subscribe();
+    const req = ctrl.expectOne('/api/v1/auth/change-password');
+    expect(req.request.headers.get('Authorization')).toBe('Bearer tok-1');
+    req.flush({});
+  });
 });

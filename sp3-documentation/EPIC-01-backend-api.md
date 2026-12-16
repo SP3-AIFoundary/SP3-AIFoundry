@@ -91,10 +91,9 @@ Reserved slugs are in `sp3.tenants.reserved-slugs` (proposed list, pending busin
 
 | Item | Status |
 |---|---|
-| Database migrations on PostgreSQL 16.15 | Verified (52 SQL-level checks) |
-| Lifecycle policy matrix (16 state pairs) | Compiled and run: 0 mismatches |
-| Java syntax of all 37 files | Checked at syntax level only |
-| Full compile, unit tests, integration tests | **NOT RUN.** The authoring environment cannot download Maven dependencies and has no Docker. |
-| OpenAPI export, security validation, load or failure testing | **NOT DONE** |
+| Database migrations on PostgreSQL 16 | Verified (52 SQL checks in the authoring sandbox; `TenantSchemaMigrationIT` 13/13 on the developer's machine) |
+| Unit tests | 18 run, 0 failures (developer's `mvn verify`) |
+| Integration tests | 41 run, 0 failures, 0 errors, BUILD SUCCESS (developer's `mvn clean verify`). The first run found two defects (sort parsing, audit-rollback test), both fixed. |
+| OpenAPI export, load, failure and security scanning | **Not done** |
 
-Nothing in this phase is production-ready or proven by tests until `mvn verify` has been run and passes.
+Not production-ready: see `EPIC-01-completion-report.md`, section 7.

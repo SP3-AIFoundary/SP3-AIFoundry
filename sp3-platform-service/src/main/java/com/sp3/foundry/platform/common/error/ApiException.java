@@ -50,6 +50,14 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.CONFLICT, code, message, null);
     }
 
+    public static ApiException unauthorized(String code, String message) {
+        return new ApiException(HttpStatus.UNAUTHORIZED, code, message, null);
+    }
+
+    public static ApiException serviceUnavailable(String code, String message) {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, code, message, null);
+    }
+
     public static ApiException preconditionRequired(String code, String message) {
         return new ApiException(HttpStatus.PRECONDITION_REQUIRED, code, message, null);
     }

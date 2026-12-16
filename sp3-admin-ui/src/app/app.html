@@ -1,10 +1,22 @@
 <a class="skip-link" href="#main">Skip to main content</a>
 
 <header class="app-header">
-  <a class="brand" routerLink="/tenants">SP3 AI Foundry <span class="brand-sub">Platform Admin</span></a>
-  <nav aria-label="Primary">
-    <a routerLink="/tenants" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }">Tenants</a>
-  </nav>
+  <a class="brand" routerLink="/">SP3 AI Foundry <span class="brand-sub">Platform Admin</span></a>
+  @if (session.user(); as u) {
+    <nav aria-label="Primary">
+      @if (session.hasAny('PLATFORM_TENANT_READ', 'PLATFORM_TENANT_MANAGE')) {
+        <a routerLink="/tenants" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }">Tenants</a>
+      }
+      @if (session.hasAny('PLATFORM_USER_READ', 'PLATFORM_USER_MANAGE')) {
+        <a routerLink="/platform-users" routerLinkActive="active">Operators</a>
+      }
+    </nav>
+    <div class="user-menu">
+      <span class="muted" [attr.title]="u.email">{{ u.displayName }}</span>
+      <a routerLink="/change-password">Change password</a>
+      <button type="button" (click)="signOut()">Sign out</button>
+    </div>
+  }
 </header>
 
 <div class="notice-region" role="status" aria-live="polite">

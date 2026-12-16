@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
+import { SessionService } from './core/auth/session.service';
 import { NoticeService } from './shared/notice.service';
 
 @Component({
@@ -13,6 +14,7 @@ import { NoticeService } from './shared/notice.service';
 })
 export class App {
   protected readonly notice = inject(NoticeService);
+  protected readonly session = inject(SessionService);
   private readonly doc = inject(DOCUMENT);
 
   constructor() {
@@ -23,5 +25,9 @@ export class App {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.doc.getElementById('main')?.focus());
+  }
+
+  protected signOut(): void {
+    this.session.signOut().subscribe();
   }
 }

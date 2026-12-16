@@ -187,6 +187,20 @@ public class TenantService {
         return tenant;
     }
 
+    /**
+     * EPIC-02 (decision A-08): a PENDING tenant becomes ACTIVE when its initial owner activates the account.
+     * tenants.updated_by is a required foreign key to a user, so the acting owner is recorded as the actor; the audit
+     * entry states the trigger. Any other state is left untouched.
+     */
+    @Transactional
+    public void activateWhenOwnerActivates(UUID tenantId, UUID ownerUserId) {
+        Tenant tenant = repository.findById(tenantId).orElse(null);
+        if (tenant == null || tenant.getStatus() != TenantStatus.PENDING) {
+            return;
+        }
+        changeStatus(tenantId, TenantStatus.ACTIVE, "Initial owner activated the account", tenant.getVersion(), ownerUserId);
+    }
+
     private static void requireVersion(Tenant tenant, long expected) {
         if (tenant.getVersion() == null || tenant.getVersion() != expected) {
             throw ApiException.conflict("TENANT_VERSION_CONFLICT",

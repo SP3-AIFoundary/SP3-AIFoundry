@@ -161,3 +161,16 @@ dl.details dd { margin: 0; overflow-wrap: anywhere; }
 
 dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; max-width: min(32rem, calc(100vw - 2rem)); width: 100%; background: var(--surface); color: var(--text); }
 dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+
+.auth-card { max-width: 26rem; margin: 2rem auto; }
+.auth-card h1 { margin-bottom: 0.25rem; }
+.user-menu { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+
+/* identity screens */
+.subsection { margin-bottom: 1.25rem; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; align-items: flex-end; }
+.badge[data-status='INVITED'] { color: #7a5b00; background: var(--warning-bg); }
+.badge[data-status='DEACTIVATED'] { color: var(--muted); background: var(--bg); }
+@media (prefers-color-scheme: dark) {
+  .badge[data-status='INVITED'] { color: #ffd479; }
+}

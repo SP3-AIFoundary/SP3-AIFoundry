@@ -15,6 +15,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.time.Instant;
@@ -78,14 +82,19 @@ public class TenantController {
             description = "Paginated, filterable list. Sort format: field,asc|desc (repeatable). "
                     + "Sortable: name, slug, status, createdAt, updatedAt. Default: createdAt,desc. Max size 100. "
                     + "Requires PLATFORM_TENANT_READ or PLATFORM_TENANT_MANAGE.")
+    @Parameter(name = "sort", in = ParameterIn.QUERY, array = @ArraySchema(schema = @Schema(type = "string")),
+            description = "field,asc|desc; repeat the parameter for several fields")
     public PageResponse<TenantResponse> list(
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size,
-            @RequestParam(required = false) List<String> sort,
             @RequestParam(required = false) TenantStatus status,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Instant createdFrom,
-            @RequestParam(required = false) Instant createdTo) {
+            @RequestParam(required = false) Instant createdTo,
+            HttpServletRequest request) {
+        // Read the raw values: binding a List<String> would split "slug,asc" at the comma into two sort fields.
+        String[] raw = request.getParameterValues("sort");
+        List<String> sort = raw == null ? null : List.of(raw);
         TenantListQuery query = TenantListQuery.of(page, size, sort, status, q, createdFrom, createdTo);
         return PageResponse.from(service.list(query), t -> TenantResponse.from(t, policy));
     }

@@ -1,23 +1,70 @@
 import { Routes } from '@angular/router';
+import { authGuard, guestGuard, permissionGuard, signedInGuard } from './core/auth/auth.guards';
+
+const TENANT_READ = ['PLATFORM_TENANT_READ', 'PLATFORM_TENANT_MANAGE'];
+const PLATFORM_USERS = ['PLATFORM_USER_READ', 'PLATFORM_USER_MANAGE'];
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'tenants' },
+  // ---- public pages ----
   {
-    path: 'tenants',
-    title: 'Tenants - SP3 Platform Admin',
-    loadComponent: () => import('./features/tenants/tenant-list.page').then((m) => m.TenantListPage),
+    path: 'login',
+    title: 'Sign in - SP3 Platform Admin',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage),
   },
   {
-    // must stay before ':id' so "new" is not treated as an identifier
-    path: 'tenants/new',
-    title: 'Create tenant - SP3 Platform Admin',
-    loadComponent: () => import('./features/tenants/tenant-create.page').then((m) => m.TenantCreatePage),
+    path: 'accept-invitation',
+    title: 'Set your password - SP3 Platform Admin',
+    loadComponent: () => import('./features/auth/accept-invitation.page').then((m) => m.AcceptInvitationPage),
   },
+
+  // ---- signed in, password change allowed ----
   {
-    path: 'tenants/:id',
-    title: 'Tenant details - SP3 Platform Admin',
-    loadComponent: () => import('./features/tenants/tenant-detail.page').then((m) => m.TenantDetailPage),
+    path: 'change-password',
+    title: 'Change password - SP3 Platform Admin',
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./features/auth/change-password.page').then((m) => m.ChangePasswordPage),
   },
+
+  // ---- signed in, password already changed ----
+  {
+    path: '',
+    canActivate: [authGuard],
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'tenants' },
+      {
+        path: 'forbidden',
+        title: 'No permission - SP3 Platform Admin',
+        loadComponent: () => import('./features/auth/forbidden.page').then((m) => m.ForbiddenPage),
+      },
+      {
+        path: 'tenants',
+        title: 'Tenants - SP3 Platform Admin',
+        canActivate: [permissionGuard(...TENANT_READ)],
+        loadComponent: () => import('./features/tenants/tenant-list.page').then((m) => m.TenantListPage),
+      },
+      {
+        // must stay before ':id' so "new" is not treated as an identifier
+        path: 'tenants/new',
+        title: 'Create tenant - SP3 Platform Admin',
+        canActivate: [permissionGuard('PLATFORM_TENANT_MANAGE')],
+        loadComponent: () => import('./features/tenants/tenant-create.page').then((m) => m.TenantCreatePage),
+      },
+      {
+        path: 'tenants/:id',
+        title: 'Tenant details - SP3 Platform Admin',
+        canActivate: [permissionGuard(...TENANT_READ)],
+        loadComponent: () => import('./features/tenants/tenant-detail.page').then((m) => m.TenantDetailPage),
+      },
+      {
+        path: 'platform-users',
+        title: 'Platform operators - SP3 Platform Admin',
+        canActivate: [permissionGuard(...PLATFORM_USERS)],
+        loadComponent: () => import('./features/identity/platform-users.page').then((m) => m.PlatformUsersPage),
+      },
+    ],
+  },
+
   {
     path: '**',
     title: 'Page not found - SP3 Platform Admin',

@@ -38,6 +38,13 @@ class TenantSchemaMigrationIT {
                 .locations("classpath:db/migration")
                 .load()
                 .migrate();
+        // EPIC-02 added foreign keys from the actor columns to identity.users: the actor must be a real user.
+        try (Connection c = admin()) {
+            exec(c, "INSERT INTO identity.users (user_id, email, display_name, user_type, status, password_hash) VALUES ('"
+                    + ACTOR + "', 'actor@example.test', 'Test actor', 'PLATFORM', 'ACTIVE', 'not-a-real-hash')");
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static Connection admin() throws SQLException {

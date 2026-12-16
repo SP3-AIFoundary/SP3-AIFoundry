@@ -1,6 +1,6 @@
 # EPIC-01 Tenant Onboarding and Lifecycle: decisions and database notes
 
-Status: Phase 2 (database) complete. Backend, Angular and verification phases are pending.
+Status: all phases written; see `EPIC-01-completion-report.md` for the verification evidence and open items.
 
 ## 1. Approved decisions (approved with recommended defaults)
 
@@ -63,6 +63,5 @@ itself is a platform-level table and is intentionally not tenant-scoped.
 - 52 behavioural checks passed against that instance: slug/name/email/status constraints, duplicate slug, all allowed and
   all rejected lifecycle transitions (including CLOSED terminal), `updated_at` trigger, per-tenant setting uniqueness and
   FK, audit append-only for both the runtime role and the owner, runtime least-privilege.
-- **Not yet run:** `TenantSchemaMigrationIT` (Maven + Testcontainers). The authoring environment had no network for
-  dependencies and no reachable Docker daemon. The test mirrors the checks above and must be run locally.
-- The Spring Boot parent version `3.5.7` in `pom.xml` could not be resolved here; confirm it is a valid current 3.5.x patch.
+- `TenantSchemaMigrationIT` (Maven) mirrors these checks: 13 tests, 0 failures on the developer's machine (against a local PostgreSQL).
+- Spring Boot `3.5.7` resolved and built on the developer's machine.

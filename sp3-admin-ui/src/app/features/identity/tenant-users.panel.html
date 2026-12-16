@@ -1,0 +1,119 @@
+@if (canRead()) {
+  <section class="card" aria-labelledby="users-h">
+    <h2 id="users-h">Users</h2>
+
+    @if (canInvite()) {
+      <div class="subsection">
+        <h3 id="owner-h">Invite the owner</h3>
+        <p class="hint">
+          The invitation goes to <strong>{{ tenant().ownerContactEmail }}</strong>, the owner contact of this tenant. The tenant becomes
+          Active when the owner accepts. Sending again replaces the earlier link.
+        </p>
+        @if (inviteBanner(); as b) {
+          <div class="banner" role="alert" tabindex="-1">
+            <strong>{{ b.heading }}.</strong> {{ b.message }}
+            @if (b.traceId) {
+              <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+            }
+          </div>
+        }
+        @if (inviteResult(); as r) {
+          <div class="notice" data-kind="success" role="status">
+            <span>
+              Invitation created, valid until <time [attr.datetime]="r.expiresAt">{{ r.expiresAt | date: 'medium' }}</time>.
+              {{ deliveryText(r.delivery) }}
+            </span>
+          </div>
+        }
+        <form class="inline-form" (submit)="$event.preventDefault(); invite()" novalidate aria-labelledby="owner-h">
+          <div class="field">
+            <label for="o-name">Owner's name</label>
+            <input
+              id="o-name"
+              [formControl]="ownerName"
+              autocomplete="off"
+              maxlength="200"
+              [attr.aria-invalid]="nameError() ? 'true' : null"
+              [attr.aria-describedby]="nameError() ? 'o-name-err' : null"
+            />
+            @if (nameError(); as msg) {
+              <p class="error-text" id="o-name-err">{{ msg }}</p>
+            }
+          </div>
+          <button type="submit" class="primary" [disabled]="inviting()">{{ inviting() ? 'Sending…' : 'Send invitation' }}</button>
+        </form>
+      </div>
+    }
+
+    @switch (phase()) {
+      @case ('loading') {
+        <div aria-busy="true" aria-label="Loading users">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+      }
+      @case ('error') {
+        @if (view(); as v) {
+          <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+            <button type="button" class="primary" (click)="reload()">Try again</button>
+          </app-state-message>
+        }
+      }
+      @case ('ready') {
+        @if (data(); as d) {
+          @if (d.items.length === 0) {
+            <app-state-message kind="empty" heading="No users yet" message="Nobody has been invited to this tenant yet." />
+          } @else {
+            <div class="table-wrap">
+              <table>
+                <caption class="sr-only">Users of this tenant</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">E-mail</th>
+                    <th scope="col">Roles</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Last sign-in</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (u of d.items; track u.userId) {
+                    <tr>
+                      <td>{{ u.displayName }}</td>
+                      <td>{{ u.email }}</td>
+                      <td>{{ rolesText(u.roles) }}</td>
+                      <td>
+                        <span class="badge" [attr.data-status]="u.status">{{ statusLabel[u.status] }}</span>
+                        @if (u.status === 'INVITED' && u.invitationExpiresAt) {
+                          <span class="muted"> until <time [attr.datetime]="u.invitationExpiresAt">{{ u.invitationExpiresAt | date: 'mediumDate' }}</time></span>
+                        }
+                      </td>
+                      <td>
+                        @if (u.lastLoginAt) {
+                          <time [attr.datetime]="u.lastLoginAt">{{ u.lastLoginAt | date: 'medium' }}</time>
+                        } @else {
+                          <span class="muted">Never</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (d.totalPages > 1) {
+              <nav class="pager" aria-label="Users pagination">
+                <span>{{ d.totalElements }} users</span>
+                <span class="actions">
+                  <button type="button" [disabled]="d.page <= 0" (click)="goTo(d.page - 1)">Previous</button>
+                  <span aria-live="polite">Page {{ d.page + 1 }} of {{ d.totalPages }}</span>
+                  <button type="button" [disabled]="d.page + 1 >= d.totalPages" (click)="goTo(d.page + 1)">Next</button>
+                </span>
+              </nav>
+            }
+          }
+        }
+      }
+    }
+    <p class="hint">Users and roles of a tenant are managed by the tenant's own owner and administrators.</p>
+  </section>
+}

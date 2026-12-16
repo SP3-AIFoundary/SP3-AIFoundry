@@ -7,7 +7,6 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -18,16 +17,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sp3.foundry.platform.governance.AuditEvent;
-import com.sp3.foundry.platform.governance.AuditRecorder;
 import com.sp3.foundry.platform.security.Permissions;
 import com.sp3.foundry.platform.testsupport.TestDatabase;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -36,7 +36,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -62,12 +61,17 @@ class TenantApiIT {
         r.add("SP3_MIGRATOR_USER", DB::adminUser);
         r.add("SP3_MIGRATOR_PASSWORD", DB::adminPassword);
         r.add("SP3_APP_ROLE", DB::appRole);
+        // This class tests the deny-all default: make sure no developer-machine signing key or bootstrap account
+        // from the environment can switch real authentication on.
+        r.add("SP3_JWT_PRIVATE_KEY", () -> "");
+        r.add("SP3_JWT_PRIVATE_KEY_FILE", () -> "");
+        r.add("SP3_BOOTSTRAP_ADMIN_EMAIL", () -> "");
+        r.add("SP3_BOOTSTRAP_ADMIN_PASSWORD", () -> "");
     }
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
-    @MockitoSpyBean AuditRecorder auditRecorder;
 
     private static final UUID ADMIN = UUID.fromString("00000000-0000-0000-0000-00000000ad01");
 
@@ -85,8 +89,26 @@ class TenantApiIT {
         return jwt().jwt(j -> j.subject(ADMIN.toString())).authorities(List.of());
     }
 
+    /** Runs DDL as the schema owner (the app's runtime role deliberately cannot). */
+    private static void adminSql(String... statements) throws Exception {
+        try (Connection c = DriverManager.getConnection(DB.jdbcUrl(), DB.adminUser(), DB.adminPassword());
+             Statement st = c.createStatement()) {
+            for (String sql : statements) {
+                st.execute(sql);
+            }
+        }
+    }
+
     private static String slug() {
         return "t" + UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    /** The authenticated administrator must exist in identity.users (actor columns are foreign keys since EPIC-02). */
+    @BeforeEach
+    void ensureAdminUserExists() {
+        jdbc.update("INSERT INTO identity.users (user_id, email, display_name, user_type, status, password_hash) "
+                + "VALUES (?::uuid, 'admin@example.test', 'Test admin', 'PLATFORM', 'ACTIVE', 'not-a-real-hash') "
+                + "ON CONFLICT (user_id) DO NOTHING", ADMIN.toString());
     }
 
     private String body(Map<String, Object> m) throws Exception {
@@ -391,13 +413,19 @@ class TenantApiIT {
     void statusChangeRollsBackWhenAuditFails() throws Exception {
         JsonNode t = created(slug());
         String id = t.get("tenantId").asText();
-        Mockito.doThrow(new IllegalStateException("audit store down")).when(auditRecorder).record(any(AuditEvent.class));
+        // Real failure injected in the database (a trigger owned by the schema owner), not a mock:
+        // the audit INSERT raises, so the status UPDATE in the same transaction must roll back.
+        adminSql("CREATE OR REPLACE FUNCTION governance.it_fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$ "
+                + "BEGIN RAISE EXCEPTION 'audit store down'; END $$",
+                "CREATE TRIGGER it_fail_audit BEFORE INSERT ON governance.audit_logs FOR EACH ROW "
+                        + "WHEN (NEW.action = 'TENANT_STATUS_CHANGED') EXECUTE FUNCTION governance.it_fail_audit()");
         try {
             changeStatus(t, "ACTIVE", null).andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                     .andExpect(jsonPath("$.message", not(org.hamcrest.Matchers.containsString("audit store down"))));
         } finally {
-            Mockito.reset(auditRecorder);
+            adminSql("DROP TRIGGER IF EXISTS it_fail_audit ON governance.audit_logs",
+                    "DROP FUNCTION IF EXISTS governance.it_fail_audit()");
         }
         assertThat(jdbc.queryForObject("SELECT status FROM platform.tenants WHERE tenant_id = ?::uuid", String.class, id))
                 .isEqualTo("PENDING");

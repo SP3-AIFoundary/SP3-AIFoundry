@@ -1,6 +1,8 @@
 # Secrets / local environment
 .env
 *.local
+*.pem
+local-invitations/
 
 # Java / Maven
 target/
