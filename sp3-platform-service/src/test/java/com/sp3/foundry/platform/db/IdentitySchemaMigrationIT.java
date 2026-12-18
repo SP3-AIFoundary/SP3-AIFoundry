@@ -141,13 +141,13 @@ class IdentitySchemaMigrationIT {
     void seededRolesAndPermissions() throws SQLException {
         try (Connection c = admin(db)) {
             assertThat(count(c, "SELECT count(*) FROM identity.roles")).isEqualTo(5);
-            assertThat(count(c, "SELECT count(*) FROM identity.permissions")).isEqualTo(12);
+            assertThat(count(c, "SELECT count(*) FROM identity.permissions")).isEqualTo(14);
             String perms = "SELECT count(*) FROM identity.role_permissions rp JOIN identity.roles r USING (role_id) WHERE r.code = '%s'";
             assertThat(count(c, perms.formatted("PLATFORM_ADMIN"))).isEqualTo(8);
-            assertThat(count(c, perms.formatted("TENANT_OWNER"))).isEqualTo(4);
-            assertThat(count(c, perms.formatted("TENANT_ADMIN"))).isEqualTo(4);
-            assertThat(count(c, perms.formatted("TENANT_MEMBER"))).isZero();
-            assertThat(count(c, perms.formatted("TENANT_REVIEWER"))).isZero();
+            assertThat(count(c, perms.formatted("TENANT_OWNER"))).isEqualTo(6);
+            assertThat(count(c, perms.formatted("TENANT_ADMIN"))).isEqualTo(6);
+            assertThat(count(c, perms.formatted("TENANT_MEMBER"))).isEqualTo(1);
+            assertThat(count(c, perms.formatted("TENANT_REVIEWER"))).isEqualTo(1);
             assertThat(count(c, "SELECT count(*) FROM identity.permissions p WHERE p.scope = 'TENANT' AND NOT EXISTS ("
                     + "SELECT 1 FROM identity.role_permissions rp JOIN identity.roles r USING (role_id) "
                     + "WHERE r.code = 'TENANT_OWNER' AND rp.permission_id = p.permission_id)")).isZero();

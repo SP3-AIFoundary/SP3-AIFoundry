@@ -66,4 +66,8 @@ public final class ModelDtos {
     public record TenantModelResponse(
             UUID modelId, String provider, String displayName, String purpose, boolean supportsStreaming,
             boolean supportsStructuredOutput, Integer contextWindowTokens, Integer maxOutputTokens, Integer embeddingDimensions) {}
+
+    /** Outcome of a test call. The reply text is deliberately not included. */
+    public record ConnectionTestResponse(
+            boolean ok, String errorCode, long latencyMs, Long inputTokens, Long outputTokens, String providerCode, String modelCode) {}
 }

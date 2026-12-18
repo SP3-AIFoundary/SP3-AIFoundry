@@ -1,0 +1,90 @@
+@if (canRead()) {
+<section class="card" aria-labelledby="tm-h">
+  <h2 id="tm-h">Model access</h2>
+  <p class="hint">A tenant can use only the models enabled here. With none enabled it has no AI access.</p>
+
+  <div role="status" aria-live="polite">
+    @if (success(); as s) {
+      <div class="notice" data-kind="success"><span>{{ s }}</span></div>
+    }
+  </div>
+  @if (banner(); as b) {
+    <div class="banner" role="alert" tabindex="-1">
+      <strong>{{ b.heading }}.</strong> {{ b.message }}
+      @if (b.traceId) {
+        <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+      }
+    </div>
+  }
+
+  @switch (phase()) {
+    @case ('loading') {
+      <div aria-busy="true" aria-label="Loading model access"><div class="skeleton"></div></div>
+    }
+    @case ('error') {
+      @if (view(); as v) {
+        <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+          <button type="button" class="primary" (click)="load()">Try again</button>
+        </app-state-message>
+      }
+    }
+    @case ('ready') {
+      @if (rows().length === 0) {
+        <p>No model has been enabled for this tenant yet.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Models enabled for this tenant</caption>
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Provider</th>
+                <th scope="col">Purpose</th>
+                <th scope="col">Access</th>
+                @if (canChange()) {
+                  <th scope="col">Actions</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of rows(); track r.configId) {
+                <tr>
+                  <td>{{ r.displayName }} <code>{{ r.modelCode }}</code></td>
+                  <td>{{ r.providerCode }}</td>
+                  <td>{{ purposeLabel[r.purpose] }}</td>
+                  <td>{{ r.enabled ? 'Enabled' : 'Disabled' }}</td>
+                  @if (canChange()) {
+                    <td>
+                      <button type="button" [class.danger]="r.enabled" [disabled]="busyKey() === key(r.modelId, r.purpose)" (click)="set(r.modelId, r.purpose, !r.enabled, r.displayName + ' (' + purposeLabel[r.purpose] + ')')">
+                        {{ r.enabled ? 'Disable' : 'Enable' }}
+                      </button>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (canChange()) {
+        @if (addable().length > 0) {
+          <form class="inline-form" (submit)="$event.preventDefault(); addSelected(pick.value)" aria-label="Enable a model for this tenant">
+            <div class="field">
+              <label for="tm-add">Enable a model</label>
+              <select #pick id="tm-add">
+                @for (a of addable(); track a.model.modelId + a.purpose) {
+                  <option [value]="a.model.modelId + ':' + a.purpose">{{ a.model.displayName }} - {{ purposeLabel[a.purpose] }} ({{ a.model.providerCode }})</option>
+                }
+              </select>
+            </div>
+            <button type="submit" class="primary">Enable</button>
+          </form>
+        } @else {
+          <p class="hint">There is no further active model to enable.</p>
+        }
+      }
+    }
+  }
+</section>
+}

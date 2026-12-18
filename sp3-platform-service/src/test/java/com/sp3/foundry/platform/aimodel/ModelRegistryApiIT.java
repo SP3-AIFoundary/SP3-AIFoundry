@@ -11,6 +11,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sp3.foundry.platform.aimodel.gateway.ChatRequest;
+import com.sp3.foundry.platform.aimodel.gateway.ChatResult;
+import com.sp3.foundry.platform.aimodel.gateway.Credential;
+import com.sp3.foundry.platform.aimodel.gateway.GatewayErrorCode;
+import com.sp3.foundry.platform.aimodel.gateway.GatewayException;
+import com.sp3.foundry.platform.aimodel.gateway.ProviderAdapter;
+import com.sp3.foundry.platform.aimodel.gateway.SecretResolver;
+import com.sp3.foundry.platform.aimodel.gateway.Usage;
 import com.sp3.foundry.platform.identity.password.PasswordService;
 import com.sp3.foundry.platform.testsupport.TestDatabase;
 import java.security.KeyPair;
@@ -22,12 +30,15 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -492,5 +503,86 @@ class ModelRegistryApiIT {
         UUID closed = createTenant("CLOSED");
         enable(platform, closed, model, "CHAT", true).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TENANT_CLOSED"));
         enable(platform, UUID.randomUUID(), model, "CHAT", true).andExpect(status().isNotFound());
+    }
+
+    /**
+     * TEST-ONLY parts for the connection-test endpoint: an adapter for the provider code TESTPROV and a resolver for the
+     * test project's secret names. They never exist outside the test context, and they prove only the platform's own
+     * wiring (permissions, rules, audit, error mapping), not any real provider.
+     */
+    @TestConfiguration
+    static class TestOnlyGatewayParts {
+        static final AtomicReference<GatewayErrorCode> FAIL_WITH = new AtomicReference<>();
+
+        @Bean
+        ProviderAdapter testOnlyAdapter() {
+            return new ProviderAdapter() {
+                @Override public String providerCode() { return "TESTPROV"; }
+
+                @Override
+                public ChatResult chat(String modelCode, ChatRequest request, Credential credential, int connectTimeoutMs, int readTimeoutMs) {
+                    GatewayErrorCode failure = FAIL_WITH.get();
+                    if (failure != null) {
+                        throw new GatewayException(failure);
+                    }
+                    return new ChatResult("ok", new Usage(5, 1), "TESTPROV", modelCode, 0);
+                }
+            };
+        }
+
+        @Bean
+        SecretResolver testOnlySecretResolver() {
+            return new SecretResolver() {
+                @Override public boolean supports(String reference) { return reference.startsWith("projects/sp3-test-project/"); }
+
+                @Override public Credential resolve(String reference) { return new Credential("test-only-credential"); }
+            };
+        }
+    }
+
+    @Test
+    @DisplayName("test connection: needs the manage permission and a secret reference, works before activation, reports failures as data, never returns the reply, and is audited")
+    void connectionTest() throws Exception {
+        Org org = org();
+        String platform = tok(platformAdmin());
+        JsonNode provider = read(send(post("/api/v1/platform/model-providers"), platform, null,
+                map("code", "TESTPROV", "name", "Test provider", "maxRetries", 0)).andExpect(status().isCreated()));
+        JsonNode chat = createChatModel(platform, provider);
+        JsonNode embedding = createEmbeddingModel(platform, provider);
+        String path = "/api/v1/platform/models/" + chat.get("modelId").asText() + "/test-connection";
+
+        mvc.perform(post(path)).andExpect(status().isUnauthorized());
+        mvc.perform(post(path).header("Authorization", "Bearer " + tok(org.owner()))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/platform/models/" + UUID.randomUUID() + "/test-connection").header("Authorization", "Bearer " + platform))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(path).header("Authorization", "Bearer " + platform))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROVIDER_SECRET_MISSING"));
+
+        String providerBase = "/api/v1/platform/model-providers/" + provider.get("providerId").asText();
+        send(put(providerBase + "/secret-reference"), platform, etagOf(provider), map("secretReference", SECRET_NAME)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/platform/models/" + embedding.get("modelId").asText() + "/test-connection").header("Authorization", "Bearer " + platform))
+                .andExpect(status().isBadRequest());
+
+        TestOnlyGatewayParts.FAIL_WITH.set(null);
+        String okBody = mvc.perform(post(path).header("Authorization", "Bearer " + platform))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true)).andExpect(jsonPath("$.inputTokens").value(5))
+                .andExpect(jsonPath("$.outputTokens").value(1)).andExpect(jsonPath("$.providerCode").value("TESTPROV"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(okBody).doesNotContain("test-only-credential").doesNotContain(SECRET_NAME).doesNotContain("\"reply\"");
+
+        try {
+            TestOnlyGatewayParts.FAIL_WITH.set(GatewayErrorCode.TIMEOUT);
+            mvc.perform(post(path).header("Authorization", "Bearer " + platform))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(false)).andExpect(jsonPath("$.errorCode").value("TIMEOUT"));
+        } finally {
+            TestOnlyGatewayParts.FAIL_WITH.set(null);
+        }
+
+        Long tests = jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'MODEL_CONNECTION_TESTED' AND resource_id = ?",
+                Long.class, chat.get("modelId").asText());
+        assertThat(tests).isEqualTo(2L);
+        String details = jdbc.queryForObject("SELECT string_agg(details_json::text, ' ') FROM governance.audit_logs WHERE action = 'MODEL_CONNECTION_TESTED' AND resource_id = ?",
+                String.class, chat.get("modelId").asText());
+        assertThat(details).doesNotContain(SECRET_NAME).doesNotContain("test-only-credential").contains("TIMEOUT");
     }
 }

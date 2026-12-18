@@ -1,0 +1,277 @@
+<div class="page-head">
+  <h1>Model catalogue</h1>
+</div>
+<p class="hint">
+  Models the platform can use, by provider. A model is available to a tenant only when it is active, its provider is active, and it is
+  enabled for that tenant. Prices are estimates entered by an administrator, not provider invoices.
+</p>
+
+<div role="status" aria-live="polite">
+  @if (success(); as s) {
+    <div class="notice" data-kind="success"><span>{{ s }}</span></div>
+  }
+</div>
+
+@if (banner(); as b) {
+  @if (b.modelId === null) {
+    <div class="banner" role="alert" tabindex="-1">
+      <strong>{{ b.heading }}.</strong> {{ b.message }}
+      @if (b.traceId) {
+        <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+      }
+    </div>
+  }
+}
+
+@if (canManage()) {
+  <section class="card" aria-labelledby="mc-create-h">
+    <h2 id="mc-create-h">Add a model</h2>
+    <form class="inline-form" [formGroup]="createForm" (submit)="$event.preventDefault(); create()" novalidate>
+      <div class="field">
+        <label for="mc-provider">Provider</label>
+        <select id="mc-provider" formControlName="providerId" [attr.aria-invalid]="createError('providerId') ? 'true' : null">
+          <option value="">Select a provider</option>
+          @for (p of providers(); track p.providerId) {
+            <option [value]="p.providerId">{{ p.name }} ({{ p.code }})</option>
+          }
+        </select>
+        @if (createError('providerId'); as msg) {
+          <p class="error-text">{{ msg }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="mc-code">Model code</label>
+        <input id="mc-code" formControlName="modelCode" autocomplete="off" maxlength="200" [attr.aria-invalid]="createError('modelCode') ? 'true' : null" />
+        <p class="hint">The provider's own identifier for the model. It cannot be changed later.</p>
+        @if (createError('modelCode'); as msg) {
+          <p class="error-text">{{ msg }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="mc-name">Display name</label>
+        <input id="mc-name" formControlName="displayName" autocomplete="off" maxlength="200" [attr.aria-invalid]="createError('displayName') ? 'true' : null" />
+        @if (createError('displayName'); as msg) {
+          <p class="error-text">{{ msg }}</p>
+        }
+      </div>
+      <fieldset class="field">
+        <legend>Capabilities</legend>
+        <label><input type="checkbox" formControlName="supportsChat" /> Chat</label>
+        <label><input type="checkbox" formControlName="supportsEmbedding" /> Embedding</label>
+        <label><input type="checkbox" formControlName="supportsStreaming" /> Streaming</label>
+        <label><input type="checkbox" formControlName="supportsStructuredOutput" /> Structured output</label>
+      </fieldset>
+      <div class="field">
+        <label for="mc-ctx">Context window (tokens)</label>
+        <input id="mc-ctx" type="number" formControlName="contextWindowTokens" />
+        @if (createError('contextWindowTokens'); as msg) {
+          <p class="error-text">{{ msg }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="mc-out">Max output (tokens)</label>
+        <input id="mc-out" type="number" formControlName="maxOutputTokens" />
+        @if (createError('maxOutputTokens'); as msg) {
+          <p class="error-text">{{ msg }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="mc-dim">Embedding vector size</label>
+        <input id="mc-dim" type="number" formControlName="embeddingDimensions" />
+        <p class="hint">Required for embedding models. It cannot be changed later.</p>
+        @if (createError('embeddingDimensions'); as msg) {
+          <p class="error-text">{{ msg }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="mc-notes">Notes (optional)</label>
+        <textarea id="mc-notes" formControlName="notes" rows="2" maxlength="2000"></textarea>
+      </div>
+      <button type="submit" class="primary" [disabled]="creating()">{{ creating() ? 'Saving…' : 'Add model' }}</button>
+    </form>
+  </section>
+}
+
+<form class="card filters" role="search" aria-label="Filter models" (submit)="$event.preventDefault(); applyFilters(provBox.value, statusBox.value, purposeBox.value, qBox.value)">
+  <div class="field">
+    <label for="mf-provider">Provider</label>
+    <select #provBox id="mf-provider">
+      <option value="">All providers</option>
+      @for (p of providers(); track p.providerId) {
+        <option [value]="p.providerId" [selected]="filters().providerId === p.providerId">{{ p.name }}</option>
+      }
+    </select>
+  </div>
+  <div class="field">
+    <label for="mf-status">Status</label>
+    <select #statusBox id="mf-status">
+      <option value="">All statuses</option>
+      @for (s of statuses; track s) {
+        <option [value]="s" [selected]="filters().status === s">{{ statusLabel[s] }}</option>
+      }
+    </select>
+  </div>
+  <div class="field">
+    <label for="mf-purpose">Purpose</label>
+    <select #purposeBox id="mf-purpose">
+      <option value="">Any purpose</option>
+      @for (s of purposes; track s) {
+        <option [value]="s" [selected]="filters().purpose === s">{{ purposeLabel[s] }}</option>
+      }
+    </select>
+  </div>
+  <div class="field">
+    <label for="mf-q">Search</label>
+    <input #qBox id="mf-q" type="search" maxlength="100" autocomplete="off" [value]="filters().q" />
+  </div>
+  <button type="submit">Apply</button>
+  @if (filtersActive()) {
+    <button type="button" (click)="clearFilters()">Clear filters</button>
+  }
+</form>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading models">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (data(); as d) {
+      @if (d.items.length === 0) {
+        <app-state-message kind="empty" heading="No models found" [message]="filtersActive() ? 'No model matches the filters.' : 'No model has been added yet. Nothing is pre-configured.'" />
+      } @else {
+        @for (m of d.items; track m.modelId) {
+          <section class="card" [attr.aria-labelledby]="'mc-h-' + m.modelId">
+            <h2 [id]="'mc-h-' + m.modelId">
+              {{ m.displayName }} <code>{{ m.providerCode }} / {{ m.modelCode }}</code>
+              <span class="badge" [attr.data-status]="m.status">{{ statusLabel[m.status] }}</span>
+            </h2>
+
+            @if (banner(); as b) {
+              @if (b.modelId === m.modelId) {
+                <div class="banner" role="alert" tabindex="-1">
+                  <strong>{{ b.heading }}.</strong> {{ b.message }}
+                  @if (b.traceId) {
+                    <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+                  }
+                </div>
+              }
+            }
+
+            <dl class="details">
+              <dt>Capabilities</dt><dd>{{ capabilities(m) }}</dd>
+              <dt>Context window</dt><dd>{{ m.contextWindowTokens ?? '—' }}</dd>
+              <dt>Max output</dt><dd>{{ m.maxOutputTokens ?? '—' }}</dd>
+              @if (m.supportsEmbedding) {
+                <dt>Vector size</dt><dd>{{ m.embeddingDimensions }}</dd>
+              }
+              <dt>Estimated price per million tokens</dt>
+              <dd>
+                @if (m.priceCurrency) {
+                  Input {{ m.inputPricePerMillion ?? '—' }}, output {{ m.outputPricePerMillion ?? '—' }} {{ m.priceCurrency }}, as of
+                  <time [attr.datetime]="m.priceAsOf">{{ m.priceAsOf | date: 'mediumDate' }}</time>
+                } @else {
+                  Not set
+                }
+              </dd>
+              @if (m.notes) {
+                <dt>Notes</dt><dd>{{ m.notes }}</dd>
+              }
+            </dl>
+
+            @if (canManage()) {
+              <div class="actions">
+                @if (m.supportsChat) {
+                  <button type="button" [disabled]="testing() === m.modelId" (click)="testConnection(m)">
+                    {{ testing() === m.modelId ? 'Testing…' : 'Test connection' }}
+                  </button>
+                }
+                <button type="button" (click)="open(m, 'price')">Edit price estimate</button>
+                @if (m.status === 'DISABLED') {
+                  <button type="button" (click)="open(m, 'status')">Activate</button>
+                } @else {
+                  <button type="button" class="danger" (click)="open(m, 'status')">Disable</button>
+                }
+              </div>
+
+              @if (testResults()[m.modelId]; as t) {
+                <div class="notice" [attr.data-kind]="t.ok ? 'success' : 'error'" role="status">
+                  @if (t.ok) {
+                    <span>Connection works: answered in {{ t.latencyMs }} ms ({{ t.inputTokens }} tokens in, {{ t.outputTokens }} out).</span>
+                  } @else {
+                    <span>Connection test failed ({{ t.errorCode }}). {{ errorText(t.errorCode) }}</span>
+                  }
+                </div>
+              }
+
+              @if (isOpen(m, 'price')) {
+                <form class="inline-form" [formGroup]="priceForm" (submit)="$event.preventDefault(); savePrice(m)" [attr.aria-label]="'Price estimate of ' + m.displayName" novalidate>
+                  <div class="field">
+                    <label [for]="'pr-in-' + m.modelId">Input price per million tokens</label>
+                    <input [id]="'pr-in-' + m.modelId" type="number" step="any" formControlName="inputPricePerMillion" />
+                    @if (priceError('inputPricePerMillion'); as msg) {
+                      <p class="error-text">{{ msg }}</p>
+                    }
+                  </div>
+                  <div class="field">
+                    <label [for]="'pr-out-' + m.modelId">Output price per million tokens</label>
+                    <input [id]="'pr-out-' + m.modelId" type="number" step="any" formControlName="outputPricePerMillion" />
+                    @if (priceError('outputPricePerMillion'); as msg) {
+                      <p class="error-text">{{ msg }}</p>
+                    }
+                  </div>
+                  <div class="field">
+                    <label [for]="'pr-cur-' + m.modelId">Currency</label>
+                    <input [id]="'pr-cur-' + m.modelId" formControlName="currency" maxlength="3" />
+                    @if (priceError('currency'); as msg) {
+                      <p class="error-text">{{ msg }}</p>
+                    }
+                  </div>
+                  <div class="field">
+                    <label [for]="'pr-asof-' + m.modelId">Valid as of</label>
+                    <input [id]="'pr-asof-' + m.modelId" type="date" formControlName="asOf" />
+                  </div>
+                  <button type="submit" class="primary" [disabled]="busyId() === m.modelId">Save estimate</button>
+                  <button type="button" [disabled]="busyId() === m.modelId" (click)="clearPrice(m)">Clear prices</button>
+                  <button type="button" (click)="close()">Cancel</button>
+                </form>
+              }
+
+              @if (isOpen(m, 'status')) {
+                <div class="actions" role="group" [attr.aria-label]="'Confirm status change of ' + m.displayName">
+                  @if (m.status === 'DISABLED') {
+                    <span>Activate {{ m.displayName }}? Its provider must be active for tenants to use it.</span>
+                    <button type="button" class="primary" [disabled]="busyId() === m.modelId" (click)="setStatus(m, 'ACTIVE')">Confirm</button>
+                  } @else {
+                    <span>Disable {{ m.displayName }}? Tenants can no longer use it.</span>
+                    <button type="button" class="danger" [disabled]="busyId() === m.modelId" (click)="setStatus(m, 'DISABLED')">Confirm</button>
+                  }
+                  <button type="button" (click)="close()">Cancel</button>
+                </div>
+              }
+            }
+          </section>
+        }
+        @if (d.totalPages > 1) {
+          <nav class="pager" aria-label="Models pagination">
+            <span>{{ d.totalElements }} models</span>
+            <span class="actions">
+              <button type="button" [disabled]="d.page <= 0" (click)="goTo(d.page - 1)">Previous</button>
+              <span aria-live="polite">Page {{ d.page + 1 }} of {{ d.totalPages }}</span>
+              <button type="button" [disabled]="d.page + 1 >= d.totalPages" (click)="goTo(d.page + 1)">Next</button>
+            </span>
+          </nav>
+        }
+      }
+    }
+  }
+}

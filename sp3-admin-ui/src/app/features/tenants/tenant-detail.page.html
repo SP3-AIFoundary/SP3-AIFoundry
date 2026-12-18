@@ -40,6 +40,8 @@
 
       <app-tenant-users-panel [tenant]="t" />
 
+      <app-tenant-models-panel [tenant]="t" />
+
       <section class="card" aria-labelledby="status-h">
         <h2 id="status-h">Lifecycle status</h2>
         @if (t.allowedTransitions.length > 0) {

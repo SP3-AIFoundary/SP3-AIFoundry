@@ -10,6 +10,10 @@
       @if (session.hasAny('PLATFORM_USER_READ', 'PLATFORM_USER_MANAGE')) {
         <a routerLink="/platform-users" routerLinkActive="active">Operators</a>
       }
+      @if (session.hasAny('PLATFORM_MODEL_READ', 'PLATFORM_MODEL_MANAGE')) {
+        <a routerLink="/model-providers" routerLinkActive="active">Providers</a>
+        <a routerLink="/models" routerLinkActive="active">Models</a>
+      }
     </nav>
     <div class="user-menu">
       <span class="muted" [attr.title]="u.email">{{ u.displayName }}</span>

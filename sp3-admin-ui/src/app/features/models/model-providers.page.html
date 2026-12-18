@@ -1,0 +1,224 @@
+<div class="page-head">
+  <h1>Model providers</h1>
+</div>
+<p class="hint">
+  Providers are the AI services the platform may call. A provider becomes active only after it has been approved and has a
+  secret reference. The page never shows or accepts a key itself: the secret stays in the platform's secret store.
+</p>
+
+<div role="status" aria-live="polite">
+  @if (success(); as s) {
+    <div class="notice" data-kind="success"><span>{{ s }}</span></div>
+  }
+</div>
+
+@if (banner(); as b) {
+  @if (b.providerId === null) {
+    <div class="banner" role="alert" tabindex="-1">
+      <strong>{{ b.heading }}.</strong> {{ b.message }}
+      @if (b.traceId) {
+        <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+      }
+    </div>
+  }
+}
+
+@if (canManage()) {
+  <section class="card" aria-labelledby="pv-create-h">
+    <h2 id="pv-create-h">Register a provider</h2>
+    <form class="inline-form" [formGroup]="createForm" (submit)="$event.preventDefault(); create()" novalidate>
+      <div class="field">
+        <label for="pv-code">Code</label>
+        <input id="pv-code" formControlName="code" autocomplete="off" maxlength="30" [attr.aria-invalid]="createError('code') ? 'true' : null" [attr.aria-describedby]="createError('code') ? 'pv-code-err' : 'pv-code-hint'" />
+        <p class="hint" id="pv-code-hint">Capital letters, digits and underscores, for example OPENAI. It cannot be changed later.</p>
+        @if (createError('code'); as msg) {
+          <p class="error-text" id="pv-code-err">{{ msg }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="pv-name">Name</label>
+        <input id="pv-name" formControlName="name" autocomplete="off" maxlength="100" [attr.aria-invalid]="createError('name') ? 'true' : null" [attr.aria-describedby]="createError('name') ? 'pv-name-err' : null" />
+        @if (createError('name'); as msg) {
+          <p class="error-text" id="pv-name-err">{{ msg }}</p>
+        }
+      </div>
+      <button type="submit" class="primary" [disabled]="creating()">{{ creating() ? 'Saving…' : 'Register provider' }}</button>
+    </form>
+  </section>
+}
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading providers">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (providers().length === 0) {
+      <app-state-message kind="empty" heading="No providers yet" message="No provider has been registered. Nothing is pre-configured." />
+    } @else {
+      @for (p of providers(); track p.providerId) {
+        <section class="card" [attr.aria-labelledby]="'pv-h-' + p.providerId">
+          <h2 [id]="'pv-h-' + p.providerId">
+            {{ p.name }} <code>{{ p.code }}</code>
+            <span class="badge" [attr.data-status]="p.status">{{ statusLabel[p.status] }}</span>
+          </h2>
+
+          @if (banner(); as b) {
+            @if (b.providerId === p.providerId) {
+              <div class="banner" role="alert" tabindex="-1">
+                <strong>{{ b.heading }}.</strong> {{ b.message }}
+                @if (b.traceId) {
+                  <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+                }
+              </div>
+            }
+          }
+
+          <dl class="details">
+            <dt>Approval</dt>
+            <dd>
+              @if (p.approved) {
+                Approved <time [attr.datetime]="p.approvedAt">{{ p.approvedAt | date: 'medium' }}</time>
+                @if (p.approvalNote) {
+                  <span class="muted"> - {{ p.approvalNote }}</span>
+                }
+              } @else {
+                Not approved
+              }
+            </dd>
+            <dt>Secret reference</dt>
+            <dd>
+              @if (p.secretConfigured) {
+                <code>{{ p.secretReference }}</code>
+              } @else {
+                Not set
+              }
+            </dd>
+            <dt>Timeouts</dt>
+            <dd>Connect {{ p.connectTimeoutMs }} ms, read {{ p.readTimeoutMs }} ms</dd>
+            <dt>Retries</dt>
+            <dd>{{ p.maxRetries }}</dd>
+            <dt>Circuit breaker</dt>
+            <dd>Opens at {{ p.breakerFailureRatePercent }}% failures for {{ p.breakerOpenSeconds }} s</dd>
+          </dl>
+
+          @if (canManage()) {
+            <div class="actions">
+              @if (!p.approved) {
+                <button type="button" (click)="open(p, 'approve')">Record approval</button>
+              }
+              <button type="button" (click)="open(p, 'secret')">{{ p.secretConfigured ? 'Change secret reference' : 'Set secret reference' }}</button>
+              <button type="button" (click)="open(p, 'settings')">Edit settings</button>
+              @if (p.status === 'DISABLED') {
+                <button type="button" (click)="open(p, 'status')">Activate</button>
+              } @else {
+                <button type="button" class="danger" (click)="open(p, 'status')">Disable</button>
+              }
+            </div>
+
+            @if (isOpen(p, 'approve')) {
+              <form class="inline-form" [formGroup]="approvalForm" (submit)="$event.preventDefault(); approve(p)" [attr.aria-label]="'Record approval of ' + p.name">
+                <div class="field">
+                  <label [for]="'ap-note-' + p.providerId">Approval note (optional)</label>
+                  <textarea [id]="'ap-note-' + p.providerId" formControlName="note" rows="2" maxlength="2000"></textarea>
+                  <p class="hint">Record that the provider's terms, data residency and retention were reviewed. Your name and the time are stored with it.</p>
+                </div>
+                <button type="submit" class="primary" [disabled]="busyId() === p.providerId">Record approval</button>
+                <button type="button" (click)="close()">Cancel</button>
+              </form>
+            }
+
+            @if (isOpen(p, 'secret')) {
+              <form class="inline-form" [formGroup]="secretForm" (submit)="$event.preventDefault(); saveSecret(p)" [attr.aria-label]="'Secret reference of ' + p.name">
+                <div class="field">
+                  <label [for]="'sr-' + p.providerId">Secret reference</label>
+                  <input [id]="'sr-' + p.providerId" formControlName="reference" autocomplete="off" spellcheck="false" maxlength="512" [attr.aria-invalid]="secretError() ? 'true' : null" [attr.aria-describedby]="'sr-hint-' + p.providerId" />
+                  <p class="hint" [id]="'sr-hint-' + p.providerId">
+                    Enter the NAME of the secret in the secret store (for example projects/&lt;project&gt;/secrets/&lt;name&gt;), never the API key itself.
+                    A value that looks like a key is rejected.
+                  </p>
+                  @if (secretError(); as msg) {
+                    <p class="error-text">{{ msg }}</p>
+                  }
+                </div>
+                <button type="submit" class="primary" [disabled]="busyId() === p.providerId">Save reference</button>
+                <button type="button" (click)="close()">Cancel</button>
+              </form>
+            }
+
+            @if (isOpen(p, 'settings')) {
+              <form class="inline-form" [formGroup]="settingsForm" (submit)="$event.preventDefault(); saveSettings(p)" [attr.aria-label]="'Settings of ' + p.name">
+                <div class="field">
+                  <label [for]="'st-name-' + p.providerId">Name</label>
+                  <input [id]="'st-name-' + p.providerId" formControlName="name" maxlength="100" />
+                  @if (settingsError('name'); as msg) {
+                    <p class="error-text">{{ msg }}</p>
+                  }
+                </div>
+                <div class="field">
+                  <label [for]="'st-ct-' + p.providerId">Connect timeout (ms, 100-60000)</label>
+                  <input [id]="'st-ct-' + p.providerId" type="number" formControlName="connectTimeoutMs" />
+                  @if (settingsError('connectTimeoutMs'); as msg) {
+                    <p class="error-text">{{ msg }}</p>
+                  }
+                </div>
+                <div class="field">
+                  <label [for]="'st-rt-' + p.providerId">Read timeout (ms, 1000-300000)</label>
+                  <input [id]="'st-rt-' + p.providerId" type="number" formControlName="readTimeoutMs" />
+                  @if (settingsError('readTimeoutMs'); as msg) {
+                    <p class="error-text">{{ msg }}</p>
+                  }
+                </div>
+                <div class="field">
+                  <label [for]="'st-mr-' + p.providerId">Retries (0-5)</label>
+                  <input [id]="'st-mr-' + p.providerId" type="number" formControlName="maxRetries" />
+                  @if (settingsError('maxRetries'); as msg) {
+                    <p class="error-text">{{ msg }}</p>
+                  }
+                </div>
+                <div class="field">
+                  <label [for]="'st-fr-' + p.providerId">Breaker failure rate (%, 1-100)</label>
+                  <input [id]="'st-fr-' + p.providerId" type="number" formControlName="breakerFailureRatePercent" />
+                  @if (settingsError('breakerFailureRatePercent'); as msg) {
+                    <p class="error-text">{{ msg }}</p>
+                  }
+                </div>
+                <div class="field">
+                  <label [for]="'st-os-' + p.providerId">Breaker open time (s, 1-600)</label>
+                  <input [id]="'st-os-' + p.providerId" type="number" formControlName="breakerOpenSeconds" />
+                  @if (settingsError('breakerOpenSeconds'); as msg) {
+                    <p class="error-text">{{ msg }}</p>
+                  }
+                </div>
+                <button type="submit" class="primary" [disabled]="busyId() === p.providerId">Save settings</button>
+                <button type="button" (click)="close()">Cancel</button>
+              </form>
+            }
+
+            @if (isOpen(p, 'status')) {
+              <div class="actions" role="group" [attr.aria-label]="'Confirm status change of ' + p.name">
+                @if (p.status === 'DISABLED') {
+                  <span>Activate {{ p.name }}? It needs an approval and a secret reference.</span>
+                  <button type="button" class="primary" [disabled]="busyId() === p.providerId" (click)="setStatus(p, 'ACTIVE')">Confirm</button>
+                } @else {
+                  <span>Disable {{ p.name }}? Tenants can no longer use any of its models.</span>
+                  <button type="button" class="danger" [disabled]="busyId() === p.providerId" (click)="setStatus(p, 'DISABLED')">Confirm</button>
+                }
+                <button type="button" (click)="close()">Cancel</button>
+              </div>
+            }
+          }
+        </section>
+      }
+    }
+  }
+}
