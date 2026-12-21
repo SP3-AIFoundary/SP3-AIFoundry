@@ -3,6 +3,7 @@
 *.local
 *.pem
 local-invitations/
+local-documents/
 
 # Java / Maven
 target/

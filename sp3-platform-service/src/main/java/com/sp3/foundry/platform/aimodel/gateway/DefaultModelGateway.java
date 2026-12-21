@@ -50,6 +50,28 @@ public class DefaultModelGateway implements ModelGateway {
 
     @Override
     public ChatResult chat(GatewayTarget target, ChatRequest request) {
+        long started = clock.millis();
+        ChatResult raw = invoke(target, (adapter, credential, settings) ->
+                adapter.chat(target.modelCode(), request, credential, settings.connectTimeoutMs(), settings.readTimeoutMs()));
+        return new ChatResult(raw.content(), raw.usage(), target.settings().providerCode(), target.modelCode(), clock.millis() - started);
+    }
+
+    @Override
+    public EmbeddingResult embed(GatewayTarget target, EmbeddingRequest request) {
+        long started = clock.millis();
+        EmbeddingResult raw = invoke(target, (adapter, credential, settings) ->
+                adapter.embed(target.modelCode(), request, credential, settings.connectTimeoutMs(), settings.readTimeoutMs()));
+        return new EmbeddingResult(raw.vectors(), raw.inputTokens(), target.settings().providerCode(), target.modelCode(),
+                clock.millis() - started);
+    }
+
+    @FunctionalInterface
+    private interface Call<T> {
+        T run(ProviderAdapter adapter, Credential credential, ProviderSettings settings);
+    }
+
+    /** Secret, breaker and bounded retries shared by every kind of provider call. */
+    private <T> T invoke(GatewayTarget target, Call<T> call) {
         ProviderSettings settings = target.settings();
         String provider = settings.providerCode();
         ProviderAdapter adapter = adapters.get(provider);
@@ -67,12 +89,10 @@ public class DefaultModelGateway implements ModelGateway {
                         GatewayErrorCode.CIRCUIT_OPEN);
                 throw new GatewayException(GatewayErrorCode.CIRCUIT_OPEN);
             }
-            long started = clock.millis();
             try {
-                ChatResult raw = adapter.chat(target.modelCode(), request, credential,
-                        settings.connectTimeoutMs(), settings.readTimeoutMs());
+                T result = call.run(adapter, credential, settings);
                 breaker.recordSuccess();
-                return new ChatResult(raw.content(), raw.usage(), provider, target.modelCode(), clock.millis() - started);
+                return result;
             } catch (GatewayException e) {
                 last = e;
             } catch (RuntimeException e) {

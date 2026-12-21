@@ -1,0 +1,109 @@
+<div class="page-head">
+  <h1>Knowledge bases</h1>
+  @if (canManage()) {
+    <a class="btn primary" routerLink="/knowledge-bases/new">Create knowledge base</a>
+  }
+</div>
+
+<form class="card filters" role="search" aria-label="Filter knowledge bases" (submit)="$event.preventDefault()">
+  <div class="field">
+    <label for="f-q">Search by name</label>
+    <input
+      #qBox
+      id="f-q"
+      type="search"
+      maxlength="100"
+      autocomplete="off"
+      [value]="query().q ?? ''"
+      (input)="onSearch(qBox.value)"
+    />
+  </div>
+  <div class="field">
+    <label for="f-status">Show</label>
+    <select #statusBox id="f-status" [value]="query().status" (change)="onStatus(statusBox.value)">
+      @for (s of statuses; track s) {
+        <option [value]="s" [selected]="query().status === s">{{ filterLabel[s] }}</option>
+      }
+    </select>
+  </div>
+  @if (filtersActive()) {
+    <button type="button" (click)="clearFilters()">Clear filters</button>
+  }
+</form>
+
+<p class="sr-only" role="status" aria-live="polite">{{ liveMessage() }}</p>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading knowledge bases">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (data(); as d) {
+      @if (d.items.length === 0) {
+        @if (filtersActive()) {
+          <app-state-message kind="empty" heading="No knowledge bases match your filters" message="Try a different search, or show all statuses.">
+            <button type="button" (click)="clearFilters()">Clear filters</button>
+          </app-state-message>
+        } @else if (canManage()) {
+          <app-state-message kind="empty" heading="No knowledge bases yet" message="A knowledge base groups the documents your assistants can use. Create the first one.">
+            <a class="btn primary" routerLink="/knowledge-bases/new">Create knowledge base</a>
+          </app-state-message>
+        } @else {
+          <app-state-message kind="empty" heading="No knowledge bases yet" message="Your organisation has none yet. An owner or administrator can create them." />
+        }
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Knowledge bases</caption>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Description</th>
+                <th scope="col">Status</th>
+                <th scope="col">Last changed</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (kb of d.items; track kb.knowledgeBaseId) {
+                <tr>
+                  <td><a [routerLink]="['/knowledge-bases', kb.knowledgeBaseId]">{{ kb.name }}</a></td>
+                  <td class="cell-clamp">{{ kb.description }}</td>
+                  <td><app-status-badge [status]="kb.status" /></td>
+                  <td><time [attr.datetime]="kb.updatedAt">{{ kb.updatedAt | date: 'medium' }}</time></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <nav class="pager" aria-label="Pagination">
+          <span>{{ rangeText() }}</span>
+          <span class="size">
+            <label for="f-size">Rows per page</label>
+            <select #sizeBox id="f-size" (change)="onSize(sizeBox.value)">
+              @for (n of pageSizes; track n) {
+                <option [value]="n" [selected]="n === d.size">{{ n }}</option>
+              }
+            </select>
+          </span>
+          <span class="actions">
+            <button type="button" [disabled]="d.page <= 0" (click)="goToPage(d.page - 1)">Previous</button>
+            <span aria-live="polite">Page {{ d.page + 1 }} of {{ d.totalPages }}</span>
+            <button type="button" [disabled]="d.page + 1 >= d.totalPages" (click)="goToPage(d.page + 1)">Next</button>
+          </span>
+        </nav>
+      }
+    }
+  }
+}

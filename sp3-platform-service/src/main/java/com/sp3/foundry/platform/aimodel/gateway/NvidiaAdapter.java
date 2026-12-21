@@ -30,4 +30,14 @@ public class NvidiaAdapter extends OpenAiCompatibleAdapter {
 
     @Override
     protected Map<String, Object> extraBody() { return Map.of("stream", false); }
+
+    /**
+     * Retrieval embedding models of NVIDIA (for example {@code nvidia/nv-embedqa-e5-v5}, 1024 dimensions) need
+     * {@code input_type} ("passage" for documents, "query" for questions); {@code truncate:"END"} cuts an over-long text
+     * instead of failing.
+     */
+    @Override
+    protected Map<String, Object> embeddingBody(EmbeddingRequest request) {
+        return Map.of("input_type", request.inputType() == EmbeddingRequest.InputType.QUERY ? "query" : "passage", "truncate", "END");
+    }
 }

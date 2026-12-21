@@ -4,7 +4,10 @@ import com.sp3.foundry.platform.common.api.ApiError;
 import com.sp3.foundry.platform.common.api.PageResponse;
 import com.sp3.foundry.platform.identity.admin.CallerContext;
 import com.sp3.foundry.platform.knowledge.KnowledgeDtos.CreateKnowledgeBaseRequest;
+import com.sp3.foundry.platform.knowledge.KnowledgeDtos.EmbeddingStatusResponse;
 import com.sp3.foundry.platform.knowledge.KnowledgeDtos.KnowledgeBaseResponse;
+import com.sp3.foundry.platform.knowledge.KnowledgeDtos.ReindexRequest;
+import com.sp3.foundry.platform.knowledge.KnowledgeDtos.SetEmbeddingModelRequest;
 import com.sp3.foundry.platform.knowledge.KnowledgeDtos.UpdateKnowledgeBaseRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -104,6 +108,40 @@ public class KnowledgeBaseController {
     public ResponseEntity<KnowledgeBaseResponse> restore(@PathVariable UUID id,
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
         return ok(service.restore(caller.userId(), caller.requireTenantId(), id, KnowledgeIfMatch.parse(ifMatch)));
+    }
+
+    @GetMapping("/{id}/embedding")
+    @PreAuthorize(KnowledgePermissions.CAN_READ_KB)
+    @Operation(summary = "Embedding model and indexing progress of a knowledge base",
+            description = "Which embedding model the base uses (none until one is chosen) and how many documents are indexed, waiting, processing or failed. The ETag is the knowledge base version.")
+    public ResponseEntity<EmbeddingStatusResponse> embedding(@PathVariable UUID id) {
+        return okStatus(service.embeddingStatus(caller.userId(), caller.requireTenantId(), id));
+    }
+
+    @PutMapping("/{id}/embedding-model")
+    @PreAuthorize(KnowledgePermissions.CAN_MANAGE_KB)
+    @Operation(summary = "Choose the embedding model of a knowledge base",
+            description = "modelId comes from GET /api/v1/models?purpose=EMBEDDING and must have 1024 dimensions. 409 EMBEDDING_MODEL_LOCKED when vectors from another model exist: use re-index. Documents that are READY are indexed in the background." + IF_MATCH_NOTE)
+    public ResponseEntity<EmbeddingStatusResponse> setEmbeddingModel(@PathVariable UUID id,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @RequestBody SetEmbeddingModelRequest request) {
+        return okStatus(service.setEmbeddingModel(caller.userId(), caller.requireTenantId(), id, KnowledgeIfMatch.parse(ifMatch),
+                request == null ? null : request.modelId()));
+    }
+
+    @PostMapping("/{id}/reindex")
+    @PreAuthorize(KnowledgePermissions.CAN_MANAGE_KB)
+    @Operation(summary = "Re-index a knowledge base",
+            description = "Deletes the vectors of the base and indexes its documents again, optionally with another model (modelId). 409 EMBEDDING_MODEL_REQUIRED when no model is chosen and none is given." + IF_MATCH_NOTE)
+    public ResponseEntity<EmbeddingStatusResponse> reindex(@PathVariable UUID id,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            @RequestBody(required = false) ReindexRequest request) {
+        return okStatus(service.reindex(caller.userId(), caller.requireTenantId(), id, KnowledgeIfMatch.parse(ifMatch),
+                request == null ? null : request.modelId()));
+    }
+
+    private static ResponseEntity<EmbeddingStatusResponse> okStatus(EmbeddingStatusResponse body) {
+        return ResponseEntity.ok().eTag(KnowledgeIfMatch.etag(body.version())).body(body);
     }
 
     private static ResponseEntity<KnowledgeBaseResponse> ok(KnowledgeBaseResponse body) {

@@ -1,0 +1,124 @@
+<section class="card" aria-labelledby="docs-h">
+  <div class="page-head">
+    <h2 id="docs-h">Documents</h2>
+    @if (canManage() && kbActive()) {
+      <span class="actions">
+        <input #fileBox class="sr-only" id="doc-file" type="file" tabindex="-1" [attr.accept]="accept" aria-label="Choose a document to upload" (change)="onFileChosen(fileBox)" />
+        <button type="button" class="primary" [disabled]="uploading()" (click)="fileBox.click()">{{ uploading() ? 'Uploading…' : 'Upload document' }}</button>
+      </span>
+    }
+  </div>
+
+  @if (!canRead()) {
+    <p class="muted">You do not have permission to see the documents of this knowledge base.</p>
+  } @else {
+    @if (canManage() && kbActive()) {
+      <p class="muted">PDF, Word (DOCX), text and Markdown files up to 25 MB. Each file is read and split into passages for your assistants.</p>
+    } @else if (!kbActive()) {
+      <p class="muted">This knowledge base is archived. Restore it to add documents.</p>
+    }
+
+    @if (banner(); as b) {
+      <div class="banner" role="alert">
+        <strong>{{ b.heading }}.</strong> {{ b.message }}
+        @if (b.traceId) {
+          <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+        }
+      </div>
+    }
+
+    <form class="filters" role="search" aria-label="Filter documents" (submit)="$event.preventDefault()">
+      <div class="field">
+        <label for="d-q">Search by file name</label>
+        <input #qBox id="d-q" type="search" maxlength="100" autocomplete="off" [value]="query().q ?? ''" (input)="onSearch(qBox.value)" />
+      </div>
+      <div class="field">
+        <label for="d-status">Show</label>
+        <select #statusBox id="d-status" (change)="onStatus(statusBox.value)">
+          @for (s of statuses; track s) {
+            <option [value]="s" [selected]="query().status === s">{{ filterLabel[s] }}</option>
+          }
+        </select>
+      </div>
+      @if (filtersActive()) {
+        <button type="button" (click)="clearFilters()">Clear filters</button>
+      }
+    </form>
+
+    <p class="sr-only" role="status" aria-live="polite">{{ liveMessage() }}</p>
+
+    @switch (phase()) {
+      @case ('loading') {
+        <div aria-busy="true" aria-label="Loading documents">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+      }
+      @case ('error') {
+        @if (view(); as v) {
+          <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+            <button type="button" class="primary" (click)="load()">Try again</button>
+          </app-state-message>
+        }
+      }
+      @case ('ready') {
+        @if (data(); as d) {
+          @if (d.items.length === 0) {
+            @if (filtersActive()) {
+              <app-state-message kind="empty" heading="No documents match your filters" message="Try a different search, or show all statuses.">
+                <button type="button" (click)="clearFilters()">Clear filters</button>
+              </app-state-message>
+            } @else if (canManage() && kbActive()) {
+              <app-state-message kind="empty" heading="No documents yet" message="Upload the first document to build this knowledge base." />
+            } @else {
+              <app-state-message kind="empty" heading="No documents yet" message="This knowledge base has no documents." />
+            }
+          } @else {
+            <div class="table-wrap">
+              <table>
+                <caption class="sr-only">Documents</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">File</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">Processing</th>
+                    <th scope="col">Last changed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (doc of d.items; track doc.documentId) {
+                    <tr>
+                      <td>
+                        <a [routerLink]="['/documents', doc.documentId]">{{ doc.fileName }}</a>
+                        @if (doc.status === 'ARCHIVED') {
+                          <app-status-badge status="ARCHIVED" />
+                        }
+                      </td>
+                      <td>{{ doc.currentVersion ? typeLabel(doc.currentVersion.mimeType) : '' }}</td>
+                      <td>{{ doc.currentVersion ? formatBytes(doc.currentVersion.sizeBytes) : '' }}</td>
+                      <td>
+                        @if (doc.currentVersion; as v) {
+                          <app-processing-badge [status]="v.processingStatus" />
+                        }
+                      </td>
+                      <td><time [attr.datetime]="doc.updatedAt">{{ doc.updatedAt | date: 'medium' }}</time></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <nav class="pager" aria-label="Documents pagination">
+              <span>Showing {{ d.page * d.size + 1 }}-{{ d.page * d.size + d.items.length }} of {{ d.totalElements }}</span>
+              <span class="actions">
+                <button type="button" [disabled]="d.page <= 0" (click)="goToPage(d.page - 1)">Previous</button>
+                <span aria-live="polite">Page {{ d.page + 1 }} of {{ d.totalPages }}</span>
+                <button type="button" [disabled]="d.page + 1 >= d.totalPages" (click)="goToPage(d.page + 1)">Next</button>
+              </span>
+            </nav>
+          }
+        }
+      }
+    }
+  }
+</section>

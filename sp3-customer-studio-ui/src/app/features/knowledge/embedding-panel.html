@@ -1,0 +1,128 @@
+<section class="card" aria-labelledby="emb-h">
+  <h2 id="emb-h">Search index</h2>
+
+  @switch (phase()) {
+    @case ('loading') {
+      <div aria-busy="true" aria-label="Loading the search index status">
+        <div class="skeleton"></div>
+      </div>
+    }
+    @case ('error') {
+      @if (view(); as v) {
+        <p class="banner" role="alert"><strong>{{ v.heading }}.</strong> {{ v.message }}</p>
+        <button type="button" class="primary" (click)="reload()">Try again</button>
+      }
+    }
+    @case ('ready') {
+      @if (status(); as s) {
+        <p class="muted">
+          Documents are turned into numbers (embeddings) by an AI model so that assistants can find the right passages.
+          The text of your documents is sent to that model's provider.
+        </p>
+
+        @if (!s.modelChosen) {
+          <p class="warning" role="note">No embedding model is chosen yet, so documents are read but cannot be searched.</p>
+        } @else if (s.modelUnavailable) {
+          <p class="warning" role="note">The chosen model is not available any more. Ask your administrator to enable it again; documents wait until then.</p>
+        }
+
+        <dl class="details">
+          <dt>Embedding model</dt>
+          <dd>
+            @if (s.embeddingModel; as m) {
+              {{ m.displayName }} ({{ m.providerCode }}, {{ m.dimensions }} dimensions)
+            } @else {
+              None
+            }
+          </dd>
+          <dt>Indexed</dt>
+          <dd>{{ s.documentsIndexed }}</dd>
+          <dt>Waiting to be indexed</dt>
+          <dd>{{ s.documentsWaiting }}</dd>
+          <dt>Still being read</dt>
+          <dd>{{ s.documentsProcessing }}</dd>
+          <dt>Failed</dt>
+          <dd>{{ s.documentsFailed }}</dd>
+        </dl>
+        <p class="sr-only" role="status" aria-live="polite">
+          {{ s.documentsIndexed }} indexed, {{ s.documentsWaiting }} waiting, {{ s.documentsProcessing }} being read, {{ s.documentsFailed }} failed.
+        </p>
+
+        @if (banner(); as b) {
+          <div class="banner" role="alert">
+            <strong>{{ b.heading }}.</strong> {{ b.message }}
+            @if (b.traceId) {
+              <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+            }
+            @if (b.stale) {
+              <div class="actions"><button type="button" (click)="reloadAfterConflict()">Reload</button></div>
+            }
+          </div>
+        }
+
+        @if (canManage()) {
+          @if (!canListModels()) {
+            <p class="muted">You need permission to see the available models before you can choose one.</p>
+          } @else if (modelsLoaded() && usable().length === 0) {
+            <p class="muted">No embedding model with {{ supported }} dimensions is enabled for your organisation. Ask your administrator to enable one.</p>
+          } @else if (canChoose()) {
+            <div class="field">
+              <label for="emb-model">{{ s.modelChosen ? 'Change the embedding model' : 'Choose an embedding model' }}</label>
+              <select #modelBox id="emb-model" (change)="onSelect(modelBox.value)">
+                <option value="" [selected]="selected() === ''">Select a model…</option>
+                @for (m of usable(); track m.modelId) {
+                  <option [value]="m.modelId" [selected]="selected() === m.modelId">{{ m.displayName }} ({{ m.provider }})</option>
+                }
+              </select>
+            </div>
+            <div class="actions">
+              <button type="button" class="primary" [disabled]="working() || !changed()" (click)="save()">
+                {{ working() ? 'Saving…' : 'Save model' }}
+              </button>
+            </div>
+          }
+          @if (s.modelChosen) {
+            <div class="actions">
+              <button type="button" [disabled]="working()" (click)="openReindex()">Re-index…</button>
+            </div>
+          }
+        }
+
+        <dialog #reindexDialog aria-labelledby="reindex-title">
+          <form (submit)="confirmReindex(); $event.preventDefault()" novalidate>
+            <h2 id="reindex-title">Re-index this knowledge base?</h2>
+            <p>
+              The embeddings of all its documents are deleted and created again. Until that has finished, assistants cannot find
+              these documents. Your documents themselves are not changed.
+            </p>
+            @if (usable().length > 0) {
+              <div class="field">
+                <label for="reindex-model">Model to use</label>
+                <select #reindexBox id="reindex-model" (change)="onDialogModel(reindexBox.value)">
+                  @for (m of usable(); track m.modelId) {
+                    <option [value]="m.modelId" [selected]="dialogModel() === m.modelId">{{ m.displayName }} ({{ m.provider }})</option>
+                  }
+                </select>
+              </div>
+            }
+            @if (dialogBanner(); as b) {
+              <div class="banner" role="alert">
+                <strong>{{ b.heading }}.</strong> {{ b.message }}
+                @if (b.traceId) {
+                  <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+                }
+                @if (b.stale) {
+                  <div class="actions"><button type="button" (click)="reloadAfterConflict()">Reload</button></div>
+                }
+              </div>
+            }
+            <div class="actions">
+              <button type="button" (click)="cancelReindex()">Cancel</button>
+              <button type="submit" class="primary" [disabled]="working()">{{ working() ? 'Working…' : 'Re-index' }}</button>
+            </div>
+          </form>
+        </dialog>
+      }
+    }
+  }
+</section>

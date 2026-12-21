@@ -22,6 +22,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -68,6 +70,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         return build(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "The request is invalid.",
                 List.of(new FieldIssue(ex.getName(), "Invalid value.")));
+    }
+
+    /** A request that is not a valid multipart upload (the size limit is handled by the framework's own 413 mapping). */
+    @ExceptionHandler(MultipartException.class)
+    ResponseEntity<ApiError> handleMultipart(MultipartException ex) {
+        if (ex instanceof MaxUploadSizeExceededException) {
+            return build(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "The file is larger than the allowed size.", List.of());
+        }
+        return build(HttpStatus.BAD_REQUEST, "INVALID_MULTIPART_REQUEST", "The request is not a valid file upload.", List.of());
     }
 
     @ExceptionHandler(Exception.class)
@@ -121,6 +132,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             case 404 -> "NOT_FOUND";
             case 405 -> "METHOD_NOT_ALLOWED";
             case 406 -> "NOT_ACCEPTABLE";
+            case 413 -> "FILE_TOO_LARGE";
             case 415 -> "UNSUPPORTED_MEDIA_TYPE";
             default -> statusCode.is5xxServerError() ? "INTERNAL_ERROR" : "BAD_REQUEST";
         };

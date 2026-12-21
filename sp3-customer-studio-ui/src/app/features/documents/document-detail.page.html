@@ -1,0 +1,209 @@
+@switch (phase()) {
+  @case ('loading') {
+    <p><a routerLink="/knowledge-bases">&larr; Back to knowledge bases</a></p>
+    <div aria-busy="true" aria-label="Loading document">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    <p><a routerLink="/knowledge-bases">&larr; Back to knowledge bases</a></p>
+    @if (view(); as v) {
+      <app-state-message
+        [kind]="v.kind"
+        [heading]="problem()?.kind === 'not-found' ? 'Document not found' : v.heading"
+        [message]="problem()?.kind === 'not-found' ? 'This document does not exist or the link is wrong.' : v.message"
+        [traceId]="problem()?.traceId ?? null"
+      >
+        @if (problem()?.kind !== 'not-found') {
+          <button type="button" class="primary" (click)="reload()">Try again</button>
+        }
+        <a class="btn" routerLink="/knowledge-bases">Back to knowledge bases</a>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (detail(); as d) {
+      @let doc = d.document;
+      <p><a [routerLink]="['/knowledge-bases', doc.knowledgeBaseId]">&larr; Back to the knowledge base</a></p>
+
+      <div class="page-head">
+        <h1>{{ doc.fileName }}</h1>
+        <span class="actions">
+          @if (doc.status === 'ARCHIVED') {
+            <app-status-badge status="ARCHIVED" />
+          }
+          @if (doc.currentVersion; as v) {
+            <app-processing-badge [status]="v.processingStatus" />
+          }
+        </span>
+      </div>
+
+      @if (doc.status === 'ARCHIVED') {
+        <p class="warning" role="note">This document is archived and read-only. Restore it to upload new versions or retry processing.</p>
+      }
+
+      @if (doc.currentVersion; as v) {
+        @if (v.processingStatus === 'FAILED') {
+          <div class="banner" role="alert">
+            <strong>Processing failed.</strong> {{ errorCodeText(v.errorCode) }}
+          </div>
+        } @else if (v.processingStatus !== 'READY' && v.processingStatus !== 'INDEXED') {
+          <p class="muted" role="status">This version is being processed. This page updates by itself.</p>
+        }
+      }
+
+      @if (actionBanner(); as b) {
+        <div class="banner" role="alert">
+          <strong>{{ b.heading }}.</strong> {{ b.message }}
+          @if (b.traceId) {
+            <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+          }
+          @if (b.stale) {
+            <div class="actions"><button type="button" (click)="reload()">Reload document</button></div>
+          }
+        </div>
+      }
+
+      @if (canManage()) {
+        <div class="actions" role="group" aria-label="Actions">
+          @if (doc.status === 'ACTIVE') {
+            <input #fileBox class="sr-only" id="version-file" type="file" tabindex="-1" [attr.accept]="accept" aria-label="Choose a new version" (change)="onFileChosen(fileBox)" />
+            <button type="button" class="primary" [disabled]="working()" (click)="fileBox.click()">{{ working() ? 'Working…' : 'Upload new version' }}</button>
+            @if (canRetry()) {
+              <button type="button" [disabled]="working()" (click)="retry()">Retry processing</button>
+            }
+            <button type="button" (click)="open('archive')">Archive</button>
+          } @else {
+            <button type="button" class="primary" (click)="open('restore')">Restore</button>
+          }
+        </div>
+      }
+
+      <section class="card" aria-labelledby="current-h">
+        <h2 id="current-h">Current version</h2>
+        @if (doc.currentVersion; as v) {
+          <dl class="details">
+            <dt>Version</dt>
+            <dd>{{ v.versionNumber }}</dd>
+            <dt>Uploaded as</dt>
+            <dd>{{ v.originalFileName }}</dd>
+            <dt>Type</dt>
+            <dd>{{ typeLabel(v.mimeType) }}</dd>
+            <dt>Size</dt>
+            <dd>{{ formatBytes(v.sizeBytes) }}</dd>
+            @if (v.pageCount !== null) {
+              <dt>Pages</dt>
+              <dd>{{ v.pageCount }}</dd>
+            }
+            @if (v.chunkCount !== null) {
+              <dt>Passages</dt>
+              <dd>{{ v.chunkCount }}</dd>
+            }
+            <dt>Virus scan</dt>
+            <dd>{{ scanLabel[v.scanStatus] }}</dd>
+            <dt>Uploaded</dt>
+            <dd><time [attr.datetime]="v.createdAt">{{ v.createdAt | date: 'medium' }}</time></dd>
+          </dl>
+        } @else {
+          <p class="muted">This document has no version.</p>
+        }
+      </section>
+
+      <section class="card" aria-labelledby="versions-h">
+        <h2 id="versions-h">Versions</h2>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Versions of this document</caption>
+            <thead>
+              <tr>
+                <th scope="col">Version</th>
+                <th scope="col">File</th>
+                <th scope="col">Size</th>
+                <th scope="col">Processing</th>
+                <th scope="col">Uploaded</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (v of d.versions; track v.versionId) {
+                <tr>
+                  <td>{{ v.versionNumber }}@if (v.versionId === doc.currentVersion?.versionId) { <span class="muted"> (current)</span> }</td>
+                  <td>{{ v.originalFileName }}</td>
+                  <td>{{ formatBytes(v.sizeBytes) }}</td>
+                  <td><app-processing-badge [status]="v.processingStatus" /></td>
+                  <td><time [attr.datetime]="v.createdAt">{{ v.createdAt | date: 'medium' }}</time></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="history-h">
+        <h2 id="history-h">Processing history</h2>
+        @if (d.ingestionHistory.length === 0) {
+          <p class="muted">Nothing has been processed yet.</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">Processing history</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Version</th>
+                  <th scope="col">Result</th>
+                  <th scope="col">Attempts</th>
+                  <th scope="col">Reason</th>
+                  <th scope="col">Started</th>
+                  <th scope="col">Finished</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (j of d.ingestionHistory; track j.jobId) {
+                  <tr>
+                    <td>{{ j.versionNumber }}</td>
+                    <td>{{ jobLabel[j.status] }}</td>
+                    <td>{{ j.attemptCount }} of {{ j.maxAttempts }}</td>
+                    <td>{{ errorCodeText(j.errorCode) }}</td>
+                    <td><time [attr.datetime]="j.createdAt">{{ j.createdAt | date: 'medium' }}</time></td>
+                    <td>@if (j.finishedAt) { <time [attr.datetime]="j.finishedAt">{{ j.finishedAt | date: 'medium' }}</time> }</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <dialog #confirmDialog aria-labelledby="confirm-dialog-title" (close)="onDialogClosed()">
+        @if (pending(); as action) {
+          <form (submit)="confirm(); $event.preventDefault()" novalidate>
+            <h2 id="confirm-dialog-title">{{ action === 'archive' ? 'Archive this document?' : 'Restore this document?' }}</h2>
+            @if (action === 'archive') {
+              <p>It will leave the default list and cannot get new versions while archived. Nothing is deleted, and you can restore it at any time.</p>
+            } @else {
+              <p>It will appear in the default list again and can get new versions.</p>
+            }
+            @if (dialogBanner(); as b) {
+              <div class="banner" role="alert">
+                <strong>{{ b.heading }}.</strong> {{ b.message }}
+                @if (b.traceId) {
+                  <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+                }
+                @if (b.stale) {
+                  <div class="actions"><button type="button" (click)="reloadAfterConflict()">Reload document</button></div>
+                }
+              </div>
+            }
+            <div class="actions">
+              <button type="button" (click)="cancel()">Cancel</button>
+              <button type="submit" class="primary" [disabled]="submitting()">
+                {{ submitting() ? 'Working…' : action === 'archive' ? 'Archive' : 'Restore' }}
+              </button>
+            </div>
+          </form>
+        }
+      </dialog>
+    }
+  }
+}

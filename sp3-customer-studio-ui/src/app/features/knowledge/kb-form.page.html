@@ -1,0 +1,89 @@
+<div class="page-head">
+  <h1>{{ editing() ? 'Edit knowledge base' : 'Create knowledge base' }}</h1>
+  <a class="btn" [routerLink]="editing() ? ['/knowledge-bases', id()] : ['/knowledge-bases']">Cancel</a>
+</div>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading knowledge base">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (loadView(); as v) {
+      <app-state-message
+        [kind]="v.kind"
+        [heading]="loadProblem()?.kind === 'not-found' ? 'Knowledge base not found' : v.heading"
+        [message]="loadProblem()?.kind === 'not-found' ? 'This knowledge base does not exist or the link is wrong.' : v.message"
+        [traceId]="loadProblem()?.traceId ?? null"
+      >
+        @if (loadProblem()?.kind !== 'not-found') {
+          <button type="button" class="primary" (click)="reload()">Try again</button>
+        }
+        <a class="btn" routerLink="/knowledge-bases">Back to knowledge bases</a>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (current()?.status === 'ARCHIVED') {
+      <app-state-message kind="empty" heading="This knowledge base is archived" message="An archived knowledge base cannot be edited. Restore it first.">
+        <a class="btn primary" [routerLink]="['/knowledge-bases', id()]">Open knowledge base</a>
+      </app-state-message>
+    } @else {
+      @if (banner(); as b) {
+        <div class="banner" role="alert" tabindex="-1">
+          <strong>{{ b.heading }}.</strong> {{ b.message }}
+          @if (b.traceId) {
+            <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+          }
+          @if (b.stale && editing()) {
+            <div class="actions"><button type="button" (click)="reload()">Reload latest version</button></div>
+          }
+        </div>
+      }
+
+      <form class="card" [formGroup]="form" (ngSubmit)="submit()" novalidate [attr.aria-label]="editing() ? 'Edit knowledge base' : 'Create knowledge base'">
+        <p class="hint">Fields marked <span class="required-mark" aria-hidden="true">*</span><span class="sr-only">with an asterisk</span> are required.</p>
+
+        <div class="field">
+          <label for="k-name">Name <span class="required-mark" aria-hidden="true">*</span></label>
+          <input
+            id="k-name"
+            formControlName="name"
+            autocomplete="off"
+            [attr.maxlength]="limits.nameMax"
+            [attr.aria-invalid]="errorFor('name') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('name') ? 'k-name-hint k-name-err' : 'k-name-hint'"
+          />
+          <span class="hint" id="k-name-hint">Up to {{ limits.nameMax }} characters. Names are not case-sensitive and must be unique in your organisation.</span>
+          @if (errorFor('name'); as msg) {
+            <p class="error-text" id="k-name-err">{{ msg }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="k-desc">Description</label>
+          <textarea
+            id="k-desc"
+            rows="4"
+            formControlName="description"
+            [attr.maxlength]="limits.descriptionMax"
+            [attr.aria-invalid]="errorFor('description') ? 'true' : null"
+            [attr.aria-describedby]="errorFor('description') ? 'k-desc-err' : null"
+          ></textarea>
+          @if (errorFor('description'); as msg) {
+            <p class="error-text" id="k-desc-err">{{ msg }}</p>
+          }
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="submitting()">
+            {{ submitting() ? 'Saving…' : editing() ? 'Save changes' : 'Create knowledge base' }}
+          </button>
+          <a class="btn" [routerLink]="editing() ? ['/knowledge-bases', id()] : ['/knowledge-bases']">Cancel</a>
+        </div>
+      </form>
+    }
+  }
+}

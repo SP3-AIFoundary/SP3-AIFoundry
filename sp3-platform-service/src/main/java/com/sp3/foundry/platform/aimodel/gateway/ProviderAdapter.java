@@ -10,4 +10,9 @@ public interface ProviderAdapter {
     String providerCode();
 
     ChatResult chat(String modelCode, ChatRequest request, Credential credential, int connectTimeoutMs, int readTimeoutMs);
+
+    /** Providers without embeddings support keep this default: the call is refused with NO_ADAPTER. */
+    default EmbeddingResult embed(String modelCode, EmbeddingRequest request, Credential credential, int connectTimeoutMs, int readTimeoutMs) {
+        throw new GatewayException(GatewayErrorCode.NO_ADAPTER);
+    }
 }

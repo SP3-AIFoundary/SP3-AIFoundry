@@ -58,6 +58,10 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, code, message, null);
     }
 
+    public static ApiException payloadTooLarge(String code, String message) {
+        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, code, message, null);
+    }
+
     public static ApiException preconditionRequired(String code, String message) {
         return new ApiException(HttpStatus.PRECONDITION_REQUIRED, code, message, null);
     }

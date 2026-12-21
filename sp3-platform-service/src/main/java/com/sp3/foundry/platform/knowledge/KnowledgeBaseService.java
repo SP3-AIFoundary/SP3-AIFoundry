@@ -1,5 +1,6 @@
 package com.sp3.foundry.platform.knowledge;
 
+import com.sp3.foundry.platform.aimodel.EmbeddingModels;
 import com.sp3.foundry.platform.common.api.FieldIssue;
 import com.sp3.foundry.platform.common.api.PageResponse;
 import com.sp3.foundry.platform.common.error.ApiException;
@@ -9,6 +10,8 @@ import com.sp3.foundry.platform.governance.AuditRecorder;
 import com.sp3.foundry.platform.identity.data.RlsContext;
 import com.sp3.foundry.platform.knowledge.KnowledgeBaseRepository.Row;
 import com.sp3.foundry.platform.knowledge.KnowledgeDtos.CreateKnowledgeBaseRequest;
+import com.sp3.foundry.platform.knowledge.KnowledgeDtos.EmbeddingModelInfo;
+import com.sp3.foundry.platform.knowledge.KnowledgeDtos.EmbeddingStatusResponse;
 import com.sp3.foundry.platform.knowledge.KnowledgeDtos.KnowledgeBaseResponse;
 import com.sp3.foundry.platform.knowledge.KnowledgeDtos.UpdateKnowledgeBaseRequest;
 import java.util.ArrayList;
@@ -40,14 +43,16 @@ public class KnowledgeBaseService {
     private static final Logger log = LoggerFactory.getLogger(KnowledgeBaseService.class);
 
     private final KnowledgeBaseRepository repository;
+    private final EmbeddingModels embeddingModels;
     private final RlsContext rls;
     private final AuditRecorder audit;
     private final TransactionTemplate tx;
     private final TransactionTemplate readTx;
 
-    public KnowledgeBaseService(KnowledgeBaseRepository repository, RlsContext rls, AuditRecorder audit,
-                                PlatformTransactionManager transactionManager) {
+    public KnowledgeBaseService(KnowledgeBaseRepository repository, EmbeddingModels embeddingModels, RlsContext rls,
+                                AuditRecorder audit, PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.embeddingModels = embeddingModels;
         this.rls = rls;
         this.audit = audit;
         this.tx = new TransactionTemplate(transactionManager);
@@ -159,6 +164,100 @@ public class KnowledgeBaseService {
             record(tenant, caller, "KB_RESTORED", id, Map.of());
             return toResponse(repository.find(tenant, id).orElseThrow());
         });
+    }
+
+    // ---- embedding model and indexing (EPIC-06) ------------------------------------------------------------------
+
+    public EmbeddingStatusResponse embeddingStatus(UUID caller, UUID tenant, UUID id) {
+        return readTx.execute(s -> {
+            rls.apply(tenant, caller, false);
+            requireReadable(tenant);
+            repository.find(tenant, id).orElseThrow(KnowledgeBaseService::notFound);
+            return statusOf(tenant, id);
+        });
+    }
+
+    /** Chooses the embedding model of a knowledge base that has no vectors yet. Once vectors exist use {@link #reindex}. */
+    public EmbeddingStatusResponse setEmbeddingModel(UUID caller, UUID tenant, UUID id, long version, UUID modelId) {
+        if (modelId == null) {
+            throw ApiException.validation("modelId", "A model is required.");
+        }
+        return tx.execute(s -> {
+            rls.apply(tenant, caller, false);
+            requireWritable(tenant);
+            Row current = lock(tenant, id, version);
+            requireActive(current);
+            EmbeddingModels.Option option = usableModel(tenant, modelId);
+            UUID existing = repository.embeddingConfig(tenant, id).orElse(null);
+            if (option.configId().equals(existing)) {
+                return statusOf(tenant, id);
+            }
+            if (repository.hasVectors(tenant, id)) {
+                throw ApiException.conflict("EMBEDDING_MODEL_LOCKED",
+                        "This knowledge base already has vectors from another model. Use re-index to change the model.");
+            }
+            repository.setEmbeddingConfig(tenant, id, option.configId(), caller);
+            record(tenant, caller, "KB_EMBEDDING_MODEL_SET", id, Map.of("provider", option.providerCode()));
+            return statusOf(tenant, id);
+        });
+    }
+
+    /**
+     * Deletes the vectors of the knowledge base and queues its documents for indexing again, optionally with another model
+     * (R-06). Search over this base returns nothing for these documents until indexing has finished again.
+     */
+    public EmbeddingStatusResponse reindex(UUID caller, UUID tenant, UUID id, long version, UUID modelId) {
+        return tx.execute(s -> {
+            rls.apply(tenant, caller, false);
+            requireWritable(tenant);
+            Row current = lock(tenant, id, version);
+            requireActive(current);
+            UUID existing = repository.embeddingConfig(tenant, id).orElse(null);
+            EmbeddingModels.Option option = modelId == null ? null : usableModel(tenant, modelId);
+            if (option == null && existing == null) {
+                throw ApiException.conflict("EMBEDDING_MODEL_REQUIRED", "Choose an embedding model first.");
+            }
+            int cleared = repository.clearVectors(tenant, id);
+            int queued = repository.resetIndexed(tenant, id);
+            if (option != null && !option.configId().equals(existing)) {
+                repository.setEmbeddingConfig(tenant, id, option.configId(), caller);
+            } else {
+                repository.touch(tenant, id, caller);
+            }
+            record(tenant, caller, "KB_REINDEX_REQUESTED", id, Map.of("vectorsDeleted", cleared, "documentsQueued", queued,
+                    "modelChanged", option != null && !option.configId().equals(existing)));
+            return statusOf(tenant, id);
+        });
+    }
+
+    private EmbeddingStatusResponse statusOf(UUID tenant, UUID id) {
+        UUID configId = repository.embeddingConfig(tenant, id).orElse(null);
+        KnowledgeBaseRepository.IndexingCounts counts = repository.indexingCounts(tenant, id);
+        long version = repository.find(tenant, id).orElseThrow().version();
+        if (configId == null) {
+            return new EmbeddingStatusResponse(null, false, false, counts.indexed(), counts.waiting(), counts.processing(), counts.failed(), version);
+        }
+        EmbeddingModels.Option option = embeddingModels.describe(tenant, configId).orElse(null);
+        EmbeddingModelInfo info = option == null ? null
+                : new EmbeddingModelInfo(option.modelId(), option.displayName(), option.providerCode(), option.dimensions());
+        return new EmbeddingStatusResponse(info, true, option == null, counts.indexed(), counts.waiting(), counts.processing(),
+                counts.failed(), version);
+    }
+
+    private EmbeddingModels.Option usableModel(UUID tenant, UUID modelId) {
+        EmbeddingModels.Option option = embeddingModels.forModel(tenant, modelId).orElseThrow(() -> ApiException.validation("modelId",
+                "This model is not enabled for embeddings in your tenant."));
+        if (option.dimensions() != EmbeddingModels.SUPPORTED_DIMENSIONS) {
+            throw ApiException.validation("modelId", "Only embedding models with " + EmbeddingModels.SUPPORTED_DIMENSIONS
+                    + " dimensions are supported at present.");
+        }
+        return option;
+    }
+
+    private static void requireActive(Row row) {
+        if (ARCHIVED.equals(row.status())) {
+            throw ApiException.conflict("KB_ARCHIVED", "An archived knowledge base cannot be changed. Restore it first.");
+        }
     }
 
     // ---- helpers -------------------------------------------------------------------------------------------------

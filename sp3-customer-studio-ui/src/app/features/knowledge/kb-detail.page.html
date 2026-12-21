@@ -1,0 +1,102 @@
+<p><a routerLink="/knowledge-bases">&larr; Back to knowledge bases</a></p>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading knowledge base">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message
+        [kind]="v.kind"
+        [heading]="problem()?.kind === 'not-found' ? 'Knowledge base not found' : v.heading"
+        [message]="problem()?.kind === 'not-found' ? 'This knowledge base does not exist or the link is wrong.' : v.message"
+        [traceId]="problem()?.traceId ?? null"
+      >
+        @if (problem()?.kind !== 'not-found') {
+          <button type="button" class="primary" (click)="reload()">Try again</button>
+        }
+        <a class="btn" routerLink="/knowledge-bases">Back to knowledge bases</a>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (kb(); as k) {
+      <div class="page-head">
+        <h1>{{ k.name }}</h1>
+        <app-status-badge [status]="k.status" />
+      </div>
+
+      @if (k.status === 'ARCHIVED') {
+        <p class="warning" role="note">This knowledge base is archived and read-only. Its name stays reserved. Restore it to edit it again.</p>
+      }
+
+      @if (canManage()) {
+        <div class="actions" role="group" aria-label="Actions">
+          @if (k.status === 'ACTIVE') {
+            <a class="btn primary" [routerLink]="['/knowledge-bases', k.knowledgeBaseId, 'edit']">Edit</a>
+            <button type="button" (click)="open('archive')">Archive</button>
+          } @else {
+            <button type="button" class="primary" (click)="open('restore')">Restore</button>
+          }
+        </div>
+      }
+
+      <section class="card" aria-labelledby="summary-h">
+        <h2 id="summary-h">Summary</h2>
+        <dl class="details">
+          <dt>Description</dt>
+          <dd>{{ k.description || 'No description.' }}</dd>
+          <dt>Created</dt>
+          <dd><time [attr.datetime]="k.createdAt">{{ k.createdAt | date: 'medium' }}</time></dd>
+          <dt>Last changed</dt>
+          <dd><time [attr.datetime]="k.updatedAt">{{ k.updatedAt | date: 'medium' }}</time></dd>
+          @if (k.archivedAt) {
+            <dt>Archived</dt>
+            <dd><time [attr.datetime]="k.archivedAt">{{ k.archivedAt | date: 'medium' }}</time></dd>
+          }
+        </dl>
+      </section>
+
+      <app-embedding-panel [kbId]="k.knowledgeBaseId" [kbActive]="k.status === 'ACTIVE'" (indexing)="indexing.set($event)" (versionChange)="onVersionChange($event)" />
+
+      <app-documents-section [kbId]="k.knowledgeBaseId" [kbActive]="k.status === 'ACTIVE'" [indexing]="indexing()" />
+
+      <dialog #confirmDialog aria-labelledby="confirm-dialog-title" (close)="onDialogClosed()">
+        @if (pending(); as action) {
+          <form (submit)="confirm(); $event.preventDefault()" novalidate>
+            <h2 id="confirm-dialog-title">{{ action === 'archive' ? 'Archive this knowledge base?' : 'Restore this knowledge base?' }}</h2>
+            @if (action === 'archive') {
+              <p>
+                It will leave the default list and cannot be edited while archived. Nothing is deleted, its name stays reserved,
+                and you can restore it at any time.
+              </p>
+            } @else {
+              <p>It will appear in the default list again and can be edited.</p>
+            }
+            @if (dialogBanner(); as b) {
+              <div class="banner" role="alert">
+                <strong>{{ b.heading }}.</strong> {{ b.message }}
+                @if (b.traceId) {
+                  <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+                }
+                @if (b.stale) {
+                  <div class="actions"><button type="button" (click)="reloadAfterConflict()">Reload knowledge base</button></div>
+                }
+              </div>
+            }
+            <div class="actions">
+              <button type="button" (click)="cancel()">Cancel</button>
+              <button type="submit" class="primary" [disabled]="submitting()">
+                {{ submitting() ? 'Working…' : action === 'archive' ? 'Archive' : 'Restore' }}
+              </button>
+            </div>
+          </form>
+        }
+      </dialog>
+    }
+  }
+}

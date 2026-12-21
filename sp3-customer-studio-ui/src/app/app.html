@@ -1,0 +1,30 @@
+<a class="skip-link" href="#main">Skip to main content</a>
+
+<header class="app-header">
+  <a class="brand" routerLink="/">SP3 AI Foundry <span class="brand-sub">Customer Studio</span></a>
+  @if (session.user(); as u) {
+    <nav aria-label="Primary">
+      @if (session.hasAny('TENANT_KB_READ', 'TENANT_KB_MANAGE')) {
+        <a routerLink="/knowledge-bases" routerLinkActive="active">Knowledge bases</a>
+      }
+    </nav>
+    <div class="user-menu">
+      <span class="muted" [attr.title]="u.email">{{ u.displayName }}</span>
+      <a routerLink="/change-password">Change password</a>
+      <button type="button" (click)="signOut()">Sign out</button>
+    </div>
+  }
+</header>
+
+<div class="notice-region" role="status" aria-live="polite">
+  @if (notice.current(); as n) {
+    <div class="notice" [attr.data-kind]="n.kind">
+      <span>{{ n.text }}</span>
+      <button type="button" class="link" (click)="notice.dismiss()" aria-label="Dismiss message">Dismiss</button>
+    </div>
+  }
+</div>
+
+<main id="main" tabindex="-1">
+  <router-outlet />
+</main>

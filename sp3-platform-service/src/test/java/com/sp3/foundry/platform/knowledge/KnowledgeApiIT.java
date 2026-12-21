@@ -201,6 +201,12 @@ class KnowledgeApiIT {
         return read(create(token, name, null).andExpect(status().isCreated()));
     }
 
+    /** Sends the search text as a real parameter: a "%" typed into a URL template would be encoded a second time. */
+    private ResultActions search(String token, String text, String status) throws Exception {
+        return mvc.perform(get(BASE).param("q", text).param("status", status).param("size", "100")
+                .header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+    }
+
     private ResultActions patchKb(String token, JsonNode kb, String ifMatch, Object body) throws Exception {
         return send(patch(BASE + "/" + kb.get("knowledgeBaseId").asText()), token, ifMatch, body);
     }
@@ -428,10 +434,10 @@ class KnowledgeApiIT {
 
         assertThat(names(read(getAs(owner, BASE + "?size=100").andExpect(status().isOk()))))
                 .containsExactly("100% sure " + tag, "Alpha " + tag, "bravo " + tag, "charlie " + tag);
-        assertThat(names(read(getAs(owner, BASE + "?q=ALPHA").andExpect(status().isOk())))).containsExactly("Alpha " + tag);
-        assertThat(names(read(getAs(owner, BASE + "?q=" + "100%25").andExpect(status().isOk())))).containsExactly("100% sure " + tag);
-        assertThat(names(read(getAs(owner, BASE + "?q=%25").andExpect(status().isOk())))).containsExactly("100% sure " + tag);
-        assertThat(names(read(getAs(owner, BASE + "?q=_").andExpect(status().isOk())))).isEmpty();
+        assertThat(names(read(search(owner, "ALPHA", "ACTIVE")))).containsExactly("Alpha " + tag);
+        assertThat(names(read(search(owner, "100%", "ACTIVE")))).containsExactly("100% sure " + tag);
+        assertThat(names(read(search(owner, "%", "ACTIVE")))).containsExactly("100% sure " + tag);
+        assertThat(names(read(search(owner, "_", "ACTIVE")))).isEmpty();
 
         JsonNode first = read(getAs(owner, BASE + "?size=3&page=0").andExpect(status().isOk()));
         JsonNode second = read(getAs(owner, BASE + "?size=3&page=1").andExpect(status().isOk()));
@@ -473,7 +479,7 @@ class KnowledgeApiIT {
         action(ownerB, kbA, "restore", etagOf(kbA)).andExpect(status().isNotFound());
 
         assertThat(names(read(getAs(ownerB, BASE + "?status=ALL&size=100").andExpect(status().isOk())))).doesNotContain(secret);
-        assertThat(names(read(getAs(ownerB, BASE + "?status=ALL&q=Tenant%20A").andExpect(status().isOk())))).isEmpty();
+        assertThat(names(read(search(ownerB, "Tenant A", "ALL")))).isEmpty();
         // a tenant chosen by the caller is ignored: only the token's tenant counts
         assertThat(names(read(mvc.perform(get(BASE + "?size=100&tenantId=" + a.tenant()).header("X-Tenant-Id", a.tenant().toString())
                 .header("Authorization", "Bearer " + ownerB)).andExpect(status().isOk())))).doesNotContain(secret);

@@ -94,4 +94,62 @@ class KnowledgeBaseRepository {
                         + "updated_by = :actor, version = version + 1 WHERE tenant_id = :tenant AND kb_id = :id")
                 .param("actor", actor).param("tenant", tenant).param("id", id).update();
     }
+
+    // ---- embedding model and indexing (EPIC-06) ------------------------------------------------------------------
+
+    record IndexingCounts(long indexed, long waiting, long processing, long failed) {}
+
+    Optional<UUID> embeddingConfig(UUID tenant, UUID id) {
+        return jdbc.sql("SELECT embedding_config_id FROM knowledge.knowledge_bases WHERE tenant_id = :tenant AND kb_id = :id")
+                .param("tenant", tenant).param("id", id).query((rs, n) -> rs.getObject(1, UUID.class)).list().stream()
+                .filter(java.util.Objects::nonNull).findFirst();
+    }
+
+    void setEmbeddingConfig(UUID tenant, UUID id, UUID configId, UUID actor) {
+        jdbc.sql("UPDATE knowledge.knowledge_bases SET embedding_config_id = :config, updated_by = :actor, version = version + 1 "
+                        + "WHERE tenant_id = :tenant AND kb_id = :id")
+                .param("config", configId).param("actor", actor).param("tenant", tenant).param("id", id).update();
+    }
+
+    /** Bumps the version without changing anything else (a re-index with the same model). */
+    void touch(UUID tenant, UUID id, UUID actor) {
+        jdbc.sql("UPDATE knowledge.knowledge_bases SET updated_by = :actor, version = version + 1 WHERE tenant_id = :tenant AND kb_id = :id")
+                .param("actor", actor).param("tenant", tenant).param("id", id).update();
+    }
+
+    boolean hasVectors(UUID tenant, UUID id) {
+        Boolean found = jdbc.sql("SELECT EXISTS (SELECT 1 FROM knowledge.chunk_embeddings e JOIN knowledge.kb_documents kd "
+                        + "ON kd.tenant_id = e.tenant_id AND kd.document_id = e.document_id WHERE kd.tenant_id = :tenant AND kd.kb_id = :id)")
+                .param("tenant", tenant).param("id", id).query(Boolean.class).single();
+        return Boolean.TRUE.equals(found);
+    }
+
+    /** Deletes every vector of the knowledge base; returns how many documents had some. */
+    int clearVectors(UUID tenant, UUID id) {
+        return jdbc.sql("DELETE FROM knowledge.chunk_embeddings WHERE tenant_id = :tenant AND document_id IN "
+                        + "(SELECT document_id FROM knowledge.kb_documents WHERE tenant_id = :tenant AND kb_id = :id)")
+                .param("tenant", tenant).param("id", id).update();
+    }
+
+    /** INDEXED versions go back to READY so that the indexing worker picks them up again. Returns how many. */
+    int resetIndexed(UUID tenant, UUID id) {
+        return jdbc.sql("UPDATE knowledge.document_versions v SET processing_status = 'READY', indexed_at = NULL, index_attempts = 0, "
+                        + "index_next_attempt_at = NULL, index_locked_by = NULL, index_lease_until = NULL "
+                        + "WHERE v.tenant_id = :tenant AND v.processing_status = 'INDEXED' AND v.document_id IN "
+                        + "(SELECT document_id FROM knowledge.kb_documents WHERE tenant_id = :tenant AND kb_id = :id)")
+                .param("tenant", tenant).param("id", id).update();
+    }
+
+    IndexingCounts indexingCounts(UUID tenant, UUID id) {
+        return jdbc.sql("SELECT count(*) FILTER (WHERE v.processing_status = 'INDEXED'), "
+                        + "count(*) FILTER (WHERE v.processing_status = 'READY'), "
+                        + "count(*) FILTER (WHERE v.processing_status IN ('UPLOADED', 'QUEUED', 'PROCESSING')), "
+                        + "count(*) FILTER (WHERE v.processing_status = 'FAILED') "
+                        + "FROM knowledge.kb_documents kd "
+                        + "JOIN knowledge.documents d ON d.tenant_id = kd.tenant_id AND d.document_id = kd.document_id AND d.status = 'ACTIVE' "
+                        + "JOIN knowledge.document_versions v ON v.tenant_id = d.tenant_id AND v.version_id = d.current_version_id "
+                        + "WHERE kd.tenant_id = :tenant AND kd.kb_id = :id")
+                .param("tenant", tenant).param("id", id)
+                .query((rs, n) -> new IndexingCounts(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4))).single();
+    }
 }
