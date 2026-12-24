@@ -9,6 +9,8 @@ import { NoticeService } from '../../shared/notice.service';
 import { DocumentDetail } from './document.models';
 import { DocumentDetailPage } from './document-detail.page';
 import { makeDetail, makeDoc, makeJob, makeVersion } from './document.testing';
+import { AccessPanel } from '../access/access-panel';
+import { AccessPanelStub } from '../access/access-panel.stub';
 
 const URL_ = '/api/v1/documents/doc-1';
 
@@ -23,6 +25,8 @@ async function setup(detail: DocumentDetail = makeDetail(), permissions = ['TENA
   TestBed.configureTestingModule({
     providers: [provideRouter([{ path: 'documents/:id', component: DocumentDetailPage }], withComponentInputBinding()), provideHttpClient(), provideHttpClientTesting()],
   });
+  // The access panel has its own spec; here it is replaced so that its requests do not get in the way.
+  TestBed.overrideComponent(DocumentDetailPage, { remove: { imports: [AccessPanel] }, add: { imports: [AccessPanelStub] } });
   TestBed.inject(SessionService).user.set(makeSessionUser({ permissions }));
   const harness = await RouterTestingHarness.create();
   const http = TestBed.inject(HttpTestingController);
@@ -194,5 +198,17 @@ describe('DocumentDetailPage', () => {
     const el = harness.routeNativeElement as HTMLElement;
     expect(el.textContent).toContain('Document not found');
     expect(buttonByText(el, 'Try again')).toBeUndefined();
+  });
+
+  it('shows the access panel and the visibility of the document to people who manage documents', async () => {
+    const managers = await setup(makeDetail({ document: makeDoc({ accessMode: 'RESTRICTED' }) }));
+    expect(managers.el.querySelector('[data-testid="access-panel-stub"]')).not.toBeNull();
+    expect(managers.el.textContent).toContain('Only listed people and departments');
+  });
+
+  it('shows the visibility but not the access panel to people who only read documents', async () => {
+    const { el } = await setup(makeDetail({ document: makeDoc({ accessMode: 'TENANT' }) }), ['TENANT_DOC_READ']);
+    expect(el.querySelector('[data-testid="access-panel-stub"]')).toBeNull();
+    expect(el.textContent).toContain('Everyone in the organisation');
   });
 });

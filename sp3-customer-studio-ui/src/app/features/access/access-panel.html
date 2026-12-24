@@ -1,0 +1,118 @@
+<section class="card" aria-labelledby="access-h">
+  <h2 id="access-h">Who can see this</h2>
+
+  @switch (phase()) {
+    @case ('loading') {
+      <div aria-busy="true" aria-label="Loading access"><div class="skeleton"></div></div>
+    }
+    @case ('error') {
+      @if (view(); as v) {
+        <div class="banner" role="alert">
+          <strong>{{ v.heading }}.</strong> {{ v.message }}
+          <div class="actions"><button type="button" (click)="reload()">Try again</button></div>
+        </div>
+      }
+    }
+    @case ('ready') {
+      <p class="muted">
+        Only people who may see a document can get answers from it. Owners and administrators do not see restricted documents in answers
+        unless they are listed, but they can always change this list.
+      </p>
+
+      @if (banner(); as b) {
+        <div class="banner" role="alert">
+          <strong>{{ b.heading }}.</strong> {{ b.message }}
+          @if (b.traceId) {
+            <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+          }
+          @if (b.stale) {
+            <div class="actions"><button type="button" (click)="reload()">Reload</button></div>
+          }
+        </div>
+      }
+
+      <fieldset [disabled]="!editable() || working()">
+        <legend>Visible to</legend>
+        <label class="choice">
+          <input type="radio" name="access-mode" value="TENANT" [checked]="mode() === 'TENANT'" (change)="setMode('TENANT')" />
+          {{ modeLabel.TENANT }}
+        </label>
+        <label class="choice">
+          <input type="radio" name="access-mode" value="RESTRICTED" [checked]="mode() === 'RESTRICTED'" (change)="setMode('RESTRICTED')" />
+          {{ modeLabel.RESTRICTED }}
+        </label>
+      </fieldset>
+
+      @if (mode() === 'RESTRICTED') {
+        @if (principals().length === 0) {
+          <p class="error-text" role="status">Nobody is listed. Add at least one person or department, or choose everyone in the organisation.</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">People and departments who can see this document</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of principals(); track p.type + p.id) {
+                  <tr>
+                    <td>{{ p.name }} @if (p.email) { <span class="muted">({{ p.email }})</span> }</td>
+                    <td>{{ p.type === 'USER' ? 'Person' : 'Department' }}</td>
+                    <td>
+                      @if (editable()) {
+                        <button type="button" [disabled]="working()" (click)="remove(p)" [attr.aria-label]="'Remove ' + p.name">Remove</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        @if (editable()) {
+          @if (principals().length >= maxPrincipals) {
+            <p class="muted">At most {{ maxPrincipals }} people and departments can be listed. Use a department to cover more people.</p>
+          } @else {
+            <app-member-picker inputId="acl-person" label="Add a person" [exclude]="userIds()" (picked)="addUser($event)" />
+            <div class="field">
+              <label for="acl-dept">Add a department</label>
+              @if (departmentsError(); as msg) {
+                <p class="error-text" role="alert">{{ msg }}</p>
+              } @else if (availableDepartments().length === 0) {
+                <p class="muted">There is no other department to add. Departments are created under Departments.</p>
+              } @else {
+                <span class="inline-row">
+                  <select #deptBox id="acl-dept" (change)="chosenDepartment.set(deptBox.value)">
+                    <option value="" [selected]="chosenDepartment() === ''">Choose a department</option>
+                    @for (d of availableDepartments(); track d.departmentId) {
+                      <option [value]="d.departmentId" [selected]="chosenDepartment() === d.departmentId">{{ d.name }}</option>
+                    }
+                  </select>
+                  <button type="button" [disabled]="!chosenDepartment()" (click)="addDepartment()">Add department</button>
+                </span>
+              }
+            </div>
+          }
+        }
+      }
+
+      @if (editable()) {
+        <div class="actions">
+          <button type="button" class="primary" [disabled]="working() || !changedFromSaved() || emptyRestricted()" (click)="save()">
+            {{ working() ? 'Saving…' : 'Save' }}
+          </button>
+          @if (changedFromSaved()) {
+            <button type="button" [disabled]="working()" (click)="discard()">Discard changes</button>
+          }
+        </div>
+      } @else {
+        <p class="muted">Restore the document to change who can see it.</p>
+      }
+    }
+  }
+</section>

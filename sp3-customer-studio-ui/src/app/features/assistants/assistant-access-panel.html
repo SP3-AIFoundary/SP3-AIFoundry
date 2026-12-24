@@ -1,0 +1,83 @@
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading access">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (loadView(); as v) {
+      <section class="state" role="alert">
+        <h2>{{ v.heading }}</h2>
+        <p>{{ v.message }}</p>
+        @if (loadProblem()?.traceId) {
+          <p class="muted">Reference: <code>{{ loadProblem()?.traceId }}</code></p>
+        }
+        <div class="actions"><button type="button" class="primary" (click)="load()">Try again</button></div>
+      </section>
+    }
+  }
+  @case ('ready') {
+    <form class="card" aria-labelledby="acc-h" (submit)="save(); $event.preventDefault()" novalidate>
+      <h2 id="acc-h">Who may use this assistant</h2>
+      <p class="muted">
+        This applies to the live assistant and takes effect at once. It is not part of a version, so it does not need publishing. Owners and
+        administrators get no automatic use of a restricted assistant; list their role if they should have it.
+      </p>
+
+      @if (banner(); as b) {
+        <div class="banner" role="alert">
+          <strong>{{ b.heading }}.</strong> {{ b.message }}
+          @if (problem()?.traceId) {
+            <span class="muted">Reference: <code>{{ problem()?.traceId }}</code></span>
+          }
+        </div>
+      }
+
+      <fieldset>
+        <legend>Access</legend>
+        <label class="choice">
+          <input type="radio" name="acc-mode" value="ALL" [checked]="mode() === 'ALL'" [disabled]="!editable()" (change)="setMode('ALL')" />
+          {{ modeLabel['ALL'] }}
+        </label>
+        <label class="choice">
+          <input type="radio" name="acc-mode" value="RESTRICTED" [checked]="mode() === 'RESTRICTED'" [disabled]="!editable()" (change)="setMode('RESTRICTED')" />
+          {{ modeLabel['RESTRICTED'] }}
+        </label>
+      </fieldset>
+
+      @if (mode() === 'RESTRICTED') {
+        <fieldset>
+          <legend>Roles</legend>
+          @for (r of roles(); track r.roleId) {
+            <label class="choice">
+              <input #rb type="checkbox" [checked]="isChosen('ROLE', r.roleId)" [disabled]="!editable()" (change)="toggle('ROLE', r.roleId, rb.checked)" />
+              {{ r.name }}
+            </label>
+          }
+        </fieldset>
+        <fieldset>
+          <legend>Departments</legend>
+          @for (d of departments(); track d.departmentId) {
+            <label class="choice">
+              <input #db type="checkbox" [checked]="isChosen('DEPARTMENT', d.departmentId)" [disabled]="!editable()" (change)="toggle('DEPARTMENT', d.departmentId, db.checked)" />
+              {{ d.name }}
+            </label>
+          } @empty {
+            <p class="muted">There are no departments yet.</p>
+          }
+        </fieldset>
+        @if (localError() || principalsError(); as m) {
+          <p class="error-text" role="alert">{{ m }}</p>
+        }
+      }
+
+      @if (editable()) {
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="saving() || !dirty()">{{ saving() ? 'Saving…' : 'Save access' }}</button>
+          <button type="button" [disabled]="saving() || !dirty()" (click)="discard()">Discard changes</button>
+        </div>
+      }
+    </form>
+  }
+}

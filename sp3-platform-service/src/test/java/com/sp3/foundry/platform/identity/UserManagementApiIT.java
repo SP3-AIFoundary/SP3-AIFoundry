@@ -334,9 +334,9 @@ class UserManagementApiIT {
         });
         assertThat(byCode.keySet()).containsExactlyInAnyOrder("TENANT_OWNER", "TENANT_ADMIN", "TENANT_MEMBER", "TENANT_REVIEWER");
         assertThat(byCode.get("TENANT_OWNER")).contains("TENANT_USER_MANAGE", "TENANT_USER_READ", "TENANT_ROLE_READ");
-        // since EPIC-04 (V15) members and reviewers may read knowledge bases
-        assertThat(byCode.get("TENANT_MEMBER")).containsExactlyInAnyOrder("TENANT_KB_READ", "TENANT_DOC_READ");
-        assertThat(byCode.get("TENANT_REVIEWER")).containsExactlyInAnyOrder("TENANT_KB_READ", "TENANT_DOC_READ");
+        // since EPIC-04 (V15) members and reviewers may read knowledge bases; since EPIC-08 (V25) they may use assistants
+        assertThat(byCode.get("TENANT_MEMBER")).containsExactlyInAnyOrder("TENANT_KB_READ", "TENANT_DOC_READ", "TENANT_ASSISTANT_USE");
+        assertThat(byCode.get("TENANT_REVIEWER")).containsExactlyInAnyOrder("TENANT_KB_READ", "TENANT_DOC_READ", "TENANT_ASSISTANT_USE");
     }
 
     // ---- isolation ------------------------------------------------------------------------------------------------------------

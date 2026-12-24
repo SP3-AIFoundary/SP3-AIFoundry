@@ -73,7 +73,12 @@ public class DocumentService {
 
     // ---- reads ---------------------------------------------------------------------------------------------------
 
-    public PageResponse<DocumentResponse> list(UUID caller, UUID tenant, UUID kb, String status, String q, int page, int size) {
+    /**
+     * @param canManage true for a caller who holds TENANT_DOC_MANAGE: sees every document of the tenant. Everybody else sees
+     *                  only the documents that knowledge.readable_documents returns for them (EPIC-07, G-03, G-04).
+     */
+    public PageResponse<DocumentResponse> list(UUID caller, UUID tenant, UUID kb, String status, String q, int page, int size,
+                                               boolean canManage) {
         checkPaging(page, size);
         String statusFilter = statusFilter(status);
         String pattern = searchPattern(q);
@@ -81,18 +86,19 @@ public class DocumentService {
             rls.apply(tenant, caller, false);
             requireReadable(tenant);
             repository.knowledgeBaseStatus(tenant, kb).orElseThrow(DocumentService::kbNotFound);
-            List<DocRow> rows = repository.list(tenant, kb, statusFilter, pattern, size, page * size);
-            long total = repository.count(tenant, kb, statusFilter, pattern);
+            List<DocRow> rows = repository.list(tenant, kb, statusFilter, pattern, caller, canManage, size, page * size);
+            long total = repository.count(tenant, kb, statusFilter, pattern, caller, canManage);
             int pages = (int) Math.ceil(total / (double) size);
             return new PageResponse<>(rows.stream().map(DocumentService::toResponse).toList(), page, size, total, pages);
         });
     }
 
-    public DocumentDetailResponse get(UUID caller, UUID tenant, UUID id) {
+    /** A document that the caller may not read is reported exactly like an unknown id: 404 DOCUMENT_NOT_FOUND. */
+    public DocumentDetailResponse get(UUID caller, UUID tenant, UUID id, boolean canManage) {
         return readTx.execute(s -> {
             rls.apply(tenant, caller, false);
             requireReadable(tenant);
-            DocRow row = repository.find(tenant, id).orElseThrow(DocumentService::notFound);
+            DocRow row = repository.findReadable(tenant, id, caller, canManage).orElseThrow(DocumentService::notFound);
             List<VersionResponse> versions = repository.versions(tenant, id).stream().map(DocumentService::toResponse).toList();
             List<JobResponse> jobs = repository.jobs(tenant, id).stream().map(j -> new JobResponse(j.jobId(), j.versionNumber(),
                     j.status(), j.attemptCount(), j.maxAttempts(), j.errorCode(), j.createdAt(), j.finishedAt())).toList();
@@ -385,7 +391,7 @@ public class DocumentService {
     }
 
     static DocumentResponse toResponse(DocRow r) {
-        return new DocumentResponse(r.documentId(), r.kbId(), r.fileName(), r.status(),
+        return new DocumentResponse(r.documentId(), r.kbId(), r.fileName(), r.status(), r.accessMode(),
                 r.current() == null ? null : toResponse(r.current()), r.createdAt(), r.updatedAt(), r.archivedAt(), r.version());
     }
 

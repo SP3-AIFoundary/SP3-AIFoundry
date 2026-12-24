@@ -37,7 +37,7 @@ async function settle(f: ComponentFixture<EmbeddingPanel>): Promise<void> {
   f.detectChanges();
 }
 
-async function setup(status: EmbeddingStatus = makeStatus(), opts: { permissions?: string[]; kbActive?: boolean; models?: EmbeddingModelOption[] } = {}) {
+async function setup(status: EmbeddingStatus = makeStatus(), opts: { permissions?: string[]; kbActive?: boolean; models?: EmbeddingModelOption[]; modelsError?: boolean } = {}) {
   installDialogPolyfill();
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
   const permissions = opts.permissions ?? ['TENANT_KB_READ', 'TENANT_KB_MANAGE', 'TENANT_MODEL_READ'];
@@ -53,7 +53,11 @@ async function setup(status: EmbeddingStatus = makeStatus(), opts: { permissions
   await settle(fixture);
   http.expectOne(STATUS).flush(status);
   if (permissions.includes('TENANT_KB_MANAGE') && permissions.includes('TENANT_MODEL_READ') && (opts.kbActive ?? true)) {
-    http.expectOne(MODELS).flush(opts.models ?? OPTIONS);
+    if (opts.modelsError) {
+      http.expectOne(MODELS).flush(apiError('INTERNAL', 'boom'), { status: 500, statusText: 'Server Error' });
+    } else {
+      http.expectOne(MODELS).flush(opts.models ?? OPTIONS);
+    }
   }
   await settle(fixture);
   return { fixture, http, el: fixture.nativeElement as HTMLElement, indexing, versions };
@@ -160,6 +164,13 @@ describe('EmbeddingPanel', () => {
   it('explains when no suitable model is enabled', async () => {
     const { el } = await setup(makeStatus(), { models: [OPTIONS[2]] });
     expect(el.textContent).toContain('No embedding model with 1024 dimensions is enabled');
+    expect(el.textContent).toContain('Too Small (768)');
+  });
+
+  it('says that the models could not be loaded instead of claiming that none is enabled', async () => {
+    const { el } = await setup(makeStatus(), { modelsError: true });
+    expect(el.textContent).toContain('could not be loaded');
+    expect(el.textContent).not.toContain('No embedding model with 1024 dimensions is enabled');
   });
 
   it('offers nothing to change on an archived knowledge base', async () => {

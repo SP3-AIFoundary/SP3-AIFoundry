@@ -50,13 +50,14 @@ public class DocumentController {
     @GetMapping("/knowledge-bases/{kbId}/documents")
     @PreAuthorize(DocumentPermissions.CAN_READ_DOC)
     @Operation(summary = "List the documents of a knowledge base",
-            description = "Filters: status (ACTIVE by default, ARCHIVED or ALL) and q (file name contains, not case-sensitive). Sorted by file name. Page size 1..100.")
+            description = "Filters: status (ACTIVE by default, ARCHIVED or ALL) and q (file name contains, not case-sensitive). Sorted by file name. Page size 1..100. "
+                    + "Documents restricted to other people are not listed (people with TENANT_DOC_MANAGE see all).")
     public PageResponse<DocumentResponse> list(@PathVariable UUID kbId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return service.list(caller.userId(), caller.requireTenantId(), kbId, status, q, page, size);
+        return service.list(caller.userId(), caller.requireTenantId(), kbId, status, q, page, size, canManage());
     }
 
     @PostMapping(value = "/knowledge-bases/{kbId}/documents", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -76,9 +77,9 @@ public class DocumentController {
     @GetMapping("/documents/{id}")
     @PreAuthorize(DocumentPermissions.CAN_READ_DOC)
     @Operation(summary = "Get one document with its versions and processing history",
-            description = "404 DOCUMENT_NOT_FOUND for unknown ids and for ids of other tenants alike. The ETag is the version to send as If-Match on archive and restore.")
+            description = "404 DOCUMENT_NOT_FOUND for unknown ids, ids of other tenants and documents restricted to other people alike. The ETag is the version to send as If-Match on archive and restore.")
     public ResponseEntity<DocumentDetailResponse> get(@PathVariable UUID id) {
-        DocumentDetailResponse body = service.get(caller.userId(), caller.requireTenantId(), id);
+        DocumentDetailResponse body = service.get(caller.userId(), caller.requireTenantId(), id, canManage());
         return ResponseEntity.ok().eTag(DocumentIfMatch.etag(body.document().version())).body(body);
     }
 
@@ -112,6 +113,11 @@ public class DocumentController {
     public ResponseEntity<DocumentResponse> restore(@PathVariable UUID id,
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
         return ok(service.restore(caller.userId(), caller.requireTenantId(), id, DocumentIfMatch.parse(ifMatch)));
+    }
+
+    /** People who manage documents see all of them; everybody else only what the document access rule lets them read (EPIC-07). */
+    private boolean canManage() {
+        return caller.hasAuthority(DocumentPermissions.TENANT_DOC_MANAGE);
     }
 
     private static ResponseEntity<DocumentResponse> ok(DocumentResponse body) {

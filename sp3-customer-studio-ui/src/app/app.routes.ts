@@ -3,6 +3,8 @@ import { authGuard, guestGuard, permissionGuard, signedInGuard } from './core/au
 
 const KB_READ = ['TENANT_KB_READ', 'TENANT_KB_MANAGE'];
 const DOC_READ = ['TENANT_DOC_READ', 'TENANT_DOC_MANAGE'];
+const ASSISTANT_MANAGE = ['TENANT_ASSISTANT_MANAGE'];
+const USER_READ = ['TENANT_USER_READ', 'TENANT_USER_MANAGE'];
 const TITLE = 'SP3 Customer Studio';
 
 export const routes: Routes = [
@@ -68,6 +70,43 @@ export const routes: Routes = [
         title: `Document - ${TITLE}`,
         canActivate: [permissionGuard(...DOC_READ)],
         loadComponent: () => import('./features/documents/document-detail.page').then((m) => m.DocumentDetailPage),
+      },
+      {
+        path: 'departments',
+        title: `Departments - ${TITLE}`,
+        canActivate: [permissionGuard(...USER_READ)],
+        loadComponent: () => import('./features/access/departments.page').then((m) => m.DepartmentsPage),
+      },
+      {
+        path: 'departments/:id',
+        title: `Department - ${TITLE}`,
+        canActivate: [permissionGuard(...USER_READ)],
+        loadComponent: () => import('./features/access/department-detail.page').then((m) => m.DepartmentDetailPage),
+      },
+      {
+        path: 'assistants',
+        title: `Assistants - ${TITLE}`,
+        canActivate: [permissionGuard(...ASSISTANT_MANAGE)],
+        loadComponent: () => import('./features/assistants/assistant-list.page').then((m) => m.AssistantListPage),
+      },
+      {
+        // must stay before ':id' so "new" is not treated as an identifier
+        path: 'assistants/new',
+        title: `Create assistant - ${TITLE}`,
+        canActivate: [permissionGuard(...ASSISTANT_MANAGE)],
+        loadComponent: () => import('./features/assistants/assistant-new.page').then((m) => m.AssistantNewPage),
+      },
+      {
+        path: 'assistants/:id',
+        title: `Assistant - ${TITLE}`,
+        canActivate: [permissionGuard(...ASSISTANT_MANAGE)],
+        loadComponent: () => import('./features/assistants/assistant-detail.page').then((m) => m.AssistantDetailPage),
+      },
+      {
+        path: 'try-a-question',
+        title: `Try a question - ${TITLE}`,
+        canActivate: [permissionGuard('TENANT_KB_MANAGE')],
+        loadComponent: () => import('./features/access/retrieval-test.page').then((m) => m.RetrievalTestPage),
       },
     ],
   },

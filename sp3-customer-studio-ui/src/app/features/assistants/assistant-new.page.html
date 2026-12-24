@@ -1,0 +1,58 @@
+<div class="page-head">
+  <h1>Create assistant</h1>
+</div>
+
+<form class="card" (submit)="submit(); $event.preventDefault()" novalidate aria-labelledby="new-h">
+  <h2 id="new-h">Name</h2>
+
+  @if (banner(); as b) {
+    <div class="banner" role="alert">
+      <strong>{{ b.heading }}.</strong> {{ b.message }}
+      @if (problem()?.traceId) {
+        <span class="muted">Reference: <code>{{ problem()?.traceId }}</code></span>
+      }
+    </div>
+  }
+
+  <div class="field">
+    <label for="a-name">Name <span class="required-mark" aria-hidden="true">*</span></label>
+    <input
+      #nameBox
+      id="a-name"
+      type="text"
+      required
+      [attr.maxlength]="limits.nameMax"
+      autocomplete="off"
+      [value]="name()"
+      (input)="name.set(nameBox.value)"
+      [attr.aria-invalid]="nameError() ? 'true' : null"
+      [attr.aria-describedby]="nameError() ? 'a-name-err' : null"
+    />
+    @if (nameError(); as m) {
+      <p class="error-text" id="a-name-err">{{ m }}</p>
+    }
+  </div>
+
+  <div class="field">
+    <label for="a-desc">Description</label>
+    <textarea
+      #descBox
+      id="a-desc"
+      rows="3"
+      [attr.maxlength]="limits.descriptionMax"
+      [value]="description()"
+      (input)="description.set(descBox.value)"
+      [attr.aria-invalid]="descriptionError() ? 'true' : null"
+      [attr.aria-describedby]="descriptionError() ? 'a-desc-err' : 'a-desc-hint'"
+    ></textarea>
+    <p class="hint" id="a-desc-hint">Shown to people who may use the assistant. Optional.</p>
+    @if (descriptionError(); as m) {
+      <p class="error-text" id="a-desc-err">{{ m }}</p>
+    }
+  </div>
+
+  <div class="actions">
+    <a class="btn" routerLink="/assistants">Cancel</a>
+    <button type="submit" class="primary" [disabled]="submitting()">{{ submitting() ? 'Creating…' : 'Create assistant' }}</button>
+  </div>
+</form>

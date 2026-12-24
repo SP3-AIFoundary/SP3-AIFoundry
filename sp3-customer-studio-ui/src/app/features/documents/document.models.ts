@@ -27,6 +27,8 @@ export interface DocumentItem {
   knowledgeBaseId: string;
   fileName: string;
   status: DocumentStatus;
+  /** TENANT = everyone in the organisation; RESTRICTED = only people and departments on the access list (EPIC-07). */
+  accessMode: 'TENANT' | 'RESTRICTED';
   currentVersion: DocumentVersion | null;
   createdAt: string;
   updatedAt: string;

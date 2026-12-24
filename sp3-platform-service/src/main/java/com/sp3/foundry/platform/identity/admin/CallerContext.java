@@ -26,6 +26,12 @@ public class CallerContext {
         return actors.requireActorId();
     }
 
+    /** True when the verified caller holds the permission or role code (authorities are re-read from the database on every request). */
+    public boolean hasAuthority(String authority) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
+    }
+
     public UUID requireTenantId() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.getPrincipal() instanceof Jwt jwt) {

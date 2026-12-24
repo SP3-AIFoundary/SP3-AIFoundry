@@ -187,3 +187,26 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
   .badge[data-status='UPLOADED'], .badge[data-status='QUEUED'], .badge[data-status='PROCESSING'] { color: #ffd479; }
 }
 .card .page-head h2 { margin: 0; }
+
+/* EPIC-07: people picker, choice rows */
+.picker-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.25rem; }
+.picker-list li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--border, #d0d5dd); }
+.choice { display: block; margin: 0.25rem 0; }
+.inline-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.results { padding-left: 1.25rem; display: grid; gap: 1rem; }
+.passage { margin: 0.25rem 0 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--border, #d3d9e2); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* EPIC-08: assistants */
+.badge[data-status='PUBLISHED'] { color: var(--success); background: var(--success-bg); }
+.badge[data-status='DRAFT'] { color: #7a5b00; background: var(--warning-bg); }
+.badge[data-status='SUPERSEDED'] { color: var(--muted); background: var(--bg); }
+.badge[data-status='ATTENTION'] { color: var(--danger); background: var(--danger-bg); }
+@media (prefers-color-scheme: dark) {
+  .badge[data-status='DRAFT'] { color: #ffd479; }
+}
+.tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; }
+.tabs button { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 3px solid transparent; }
+.tabs button[aria-selected='true'] { border-bottom-color: var(--primary); font-weight: 700; }
+.issue-list { margin: 0.5rem 0; padding-left: 1.25rem; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0 1rem; }
+textarea.tall { min-height: 14rem; }

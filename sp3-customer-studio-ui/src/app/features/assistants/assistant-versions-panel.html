@@ -1,0 +1,114 @@
+<section class="card" aria-labelledby="ver-h">
+  <h2 id="ver-h">Versions</h2>
+  <p class="muted">
+    Publishing turns the draft into the next live version and keeps the old one here. To go back to an older version, copy it into the draft
+    and publish it again.
+  </p>
+
+  @if (banner(); as b) {
+    <div class="banner" role="alert">
+      <strong>{{ b.heading }}.</strong> {{ b.message }}
+      @if (problem()?.traceId) {
+        <span class="muted">Reference: <code>{{ problem()?.traceId }}</code></span>
+      }
+    </div>
+  }
+
+  @switch (phase()) {
+    @case ('loading') {
+      <div aria-busy="true" aria-label="Loading versions"><div class="skeleton"></div></div>
+    }
+    @case ('error') {
+      @if (loadView(); as v) {
+        <div class="banner" role="alert">
+          <strong>{{ v.heading }}.</strong> {{ v.message }}
+          <div class="actions"><button type="button" class="primary" (click)="load()">Try again</button></div>
+        </div>
+      }
+    }
+    @case ('ready') {
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Versions of this assistant</caption>
+          <thead>
+            <tr>
+              <th scope="col">Version</th>
+              <th scope="col">State</th>
+              <th scope="col">Published</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (v of versions(); track v.versionId) {
+              <tr>
+                <td>{{ v.versionNumber }}</td>
+                <td>
+                  <span class="badge" [attr.data-status]="v.state">{{ stateLabel[v.state] }}</span>
+                </td>
+                <td>
+                  @if (v.publishedAt) {
+                    <time [attr.datetime]="v.publishedAt">{{ v.publishedAt | date: 'medium' }}</time>
+                  } @else {
+                    <span class="muted">Not published</span>
+                  }
+                </td>
+                <td>
+                  <div class="actions">
+                    <button type="button" (click)="show(v.versionNumber)">View version {{ v.versionNumber }}</button>
+                    @if (editable() && v.state !== 'DRAFT') {
+                      <button type="button" (click)="askCopy(v.versionNumber)">Copy version {{ v.versionNumber }} into draft</button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+
+  @if (confirming(); as n) {
+    <div class="banner" role="alertdialog" aria-labelledby="copy-h">
+      <strong id="copy-h">Copy version {{ n }} into the draft?</strong>
+      @if (detail().draft) {
+        <p>The current draft, including changes you have not published, is replaced.</p>
+      } @else {
+        <p>A new draft is created from this version.</p>
+      }
+      <div class="actions">
+        <button type="button" (click)="cancelCopy()">Cancel</button>
+        <button type="button" class="primary" [disabled]="working()" (click)="copy()">{{ working() ? 'Copying…' : 'Copy into draft' }}</button>
+      </div>
+    </div>
+  }
+
+  @if (shown(); as s) {
+    <section class="subsection" aria-labelledby="vd-h">
+      <h3 id="vd-h">Version {{ s.versionNumber }} ({{ stateLabel[s.state] }})</h3>
+      <dl class="details">
+        <dt>Chat model</dt>
+        <dd>{{ s.model ? s.model.displayName + ' (' + s.model.providerCode + ')' : 'None chosen' }}</dd>
+        <dt>Knowledge bases</dt>
+        <dd>
+          @for (k of s.knowledgeBases; track k.knowledgeBaseId) {
+            <span>{{ k.name }}{{ $last ? '' : ', ' }}</span>
+          } @empty {
+            None
+          }
+        </dd>
+        <dt>Passages per question</dt>
+        <dd>{{ s.retrievalLimit }}</dd>
+        <dt>Minimum match</dt>
+        <dd>{{ s.minSimilarity ?? 'None' }}</dd>
+        <dt>Temperature</dt>
+        <dd>{{ s.temperature ?? 'Provider default' }}</dd>
+        <dt>Longest answer (tokens)</dt>
+        <dd>{{ s.maxOutputTokens ?? 'Model default' }}</dd>
+      </dl>
+      <h4>Instructions</h4>
+      <blockquote class="passage">{{ s.instructions || 'No instructions.' }}</blockquote>
+      <div class="actions"><button type="button" (click)="closeDetail()">Close version</button></div>
+    </section>
+  }
+</section>

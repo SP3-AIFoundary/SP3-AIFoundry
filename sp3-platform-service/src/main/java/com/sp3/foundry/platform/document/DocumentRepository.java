@@ -24,8 +24,8 @@ class DocumentRepository {
                       String checksum, String scanStatus, String processingStatus, String errorCode, Integer pageCount,
                       Integer chunkCount, Instant createdAt) {}
 
-    record DocRow(UUID documentId, UUID kbId, String fileName, String status, Instant createdAt, Instant updatedAt,
-                  Instant archivedAt, long version, VersionRow current) {}
+    record DocRow(UUID documentId, UUID kbId, String fileName, String status, String accessMode, Instant createdAt,
+                  Instant updatedAt, Instant archivedAt, long version, VersionRow current) {}
 
     record JobRow(UUID jobId, int versionNumber, String status, int attemptCount, int maxAttempts, String errorCode,
                   Instant createdAt, Instant finishedAt) {}
@@ -50,16 +50,23 @@ class DocumentRepository {
             rs.getObject("v_pages", Integer.class), rs.getObject("v_chunks", Integer.class), instant(rs, "v_created"));
 
     private static final RowMapper<DocRow> DOC = (rs, n) -> new DocRow(rs.getObject("document_id", UUID.class),
-            rs.getObject("kb_id", UUID.class), rs.getString("file_name"), rs.getString("status"), instant(rs, "created_at"),
-            instant(rs, "updated_at"), instant(rs, "archived_at"), rs.getLong("version"),
+            rs.getObject("kb_id", UUID.class), rs.getString("file_name"), rs.getString("status"), rs.getString("access_mode"),
+            instant(rs, "created_at"), instant(rs, "updated_at"), instant(rs, "archived_at"), rs.getLong("version"),
             rs.getObject("v_id", UUID.class) == null ? null : VERSION.mapRow(rs, n));
 
-    private static final String DOC_SELECT = "SELECT d.document_id, k.kb_id, d.file_name, d.status, d.created_at, d.updated_at, "
+    private static final String DOC_SELECT = "SELECT d.document_id, k.kb_id, d.file_name, d.status, d.access_mode, d.created_at, d.updated_at, "
             + "d.archived_at, d.version, " + VERSION_COLUMNS + " FROM knowledge.documents d "
             + "JOIN knowledge.kb_documents k ON k.tenant_id = d.tenant_id AND k.document_id = d.document_id "
             + "LEFT JOIN knowledge.document_versions v ON v.tenant_id = d.tenant_id AND v.version_id = d.current_version_id ";
 
-    private static final String LIST_FILTER = "WHERE d.tenant_id = :tenant AND k.kb_id = :kb "
+    /**
+     * The document-level access rule of EPIC-07 (G-03, G-04). People who manage documents see every document of their tenant
+     * (they need to, to change access); everybody else sees only what knowledge.readable_documents returns for them.
+     */
+    private static final String ACCESS_FILTER = "AND (CAST(:manage AS BOOLEAN) OR d.document_id IN "
+            + "(SELECT r.document_id FROM knowledge.readable_documents(:tenant, :user) r)) ";
+
+    private static final String LIST_FILTER = "WHERE d.tenant_id = :tenant AND k.kb_id = :kb " + ACCESS_FILTER
             + "AND (CAST(:status AS VARCHAR) IS NULL OR d.status = CAST(:status AS VARCHAR)) "
             + "AND (CAST(:pattern AS VARCHAR) IS NULL OR lower(d.file_name) LIKE lower(CAST(:pattern AS VARCHAR)) ESCAPE '\\')";
 
@@ -182,22 +189,29 @@ class DocumentRepository {
                 .param("tenant", tenant).param("document", document).query(DOC).optional();
     }
 
+    /** Like {@link #find}, but a document the user may not read is reported as absent (404, never 403). */
+    Optional<DocRow> findReadable(UUID tenant, UUID document, UUID user, boolean manage) {
+        return jdbc.sql(DOC_SELECT + "WHERE d.tenant_id = :tenant AND d.document_id = :document " + ACCESS_FILTER)
+                .param("tenant", tenant).param("document", document).param("user", user).param("manage", manage)
+                .query(DOC).optional();
+    }
+
     Optional<DocRow> findForUpdate(UUID tenant, UUID document) {
         return jdbc.sql(DOC_SELECT + "WHERE d.tenant_id = :tenant AND d.document_id = :document FOR UPDATE OF d")
                 .param("tenant", tenant).param("document", document).query(DOC).optional();
     }
 
-    List<DocRow> list(UUID tenant, UUID kb, String status, String pattern, int limit, int offset) {
+    List<DocRow> list(UUID tenant, UUID kb, String status, String pattern, UUID user, boolean manage, int limit, int offset) {
         return jdbc.sql(DOC_SELECT + LIST_FILTER + " ORDER BY lower(d.file_name), d.document_id LIMIT :limit OFFSET :offset")
                 .param("tenant", tenant).param("kb", kb).param("status", status).param("pattern", pattern)
-                .param("limit", limit).param("offset", offset).query(DOC).list();
+                .param("user", user).param("manage", manage).param("limit", limit).param("offset", offset).query(DOC).list();
     }
 
-    long count(UUID tenant, UUID kb, String status, String pattern) {
+    long count(UUID tenant, UUID kb, String status, String pattern, UUID user, boolean manage) {
         return jdbc.sql("SELECT count(*) FROM knowledge.documents d JOIN knowledge.kb_documents k ON k.tenant_id = d.tenant_id "
                         + "AND k.document_id = d.document_id " + LIST_FILTER)
                 .param("tenant", tenant).param("kb", kb).param("status", status).param("pattern", pattern)
-                .query(Long.class).single();
+                .param("user", user).param("manage", manage).query(Long.class).single();
     }
 
     List<VersionRow> versions(UUID tenant, UUID document) {

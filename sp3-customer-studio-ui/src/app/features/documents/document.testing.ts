@@ -24,6 +24,7 @@ export function makeDoc(overrides: Partial<DocumentItem> = {}): DocumentItem {
     knowledgeBaseId: 'kb-1',
     fileName: 'Manual.pdf',
     status: 'ACTIVE',
+    accessMode: 'TENANT',
     currentVersion: makeVersion(),
     createdAt: '2026-12-02T10:00:00Z',
     updatedAt: '2026-12-02T11:00:00Z',

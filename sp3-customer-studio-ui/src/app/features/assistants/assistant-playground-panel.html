@@ -1,0 +1,99 @@
+<section class="card" aria-labelledby="pg-h">
+  <h2 id="pg-h">Try a question</h2>
+  <p class="muted">
+    See which passages this assistant would base an answer on, using its saved settings. No model answers yet. You see only passages from
+    documents <strong>you</strong> may read. The question is sent to the embedding provider of the knowledge bases to find matching passages. It
+    is not stored.
+  </p>
+
+  @if (unsaved()) {
+    <p class="warning" role="note">You have unsaved changes in Configuration. Save the draft first; only saved settings are used here.</p>
+  }
+
+  @if (source() === null) {
+    <p class="muted">This assistant has no draft and no live version yet. Save some settings first.</p>
+  } @else {
+    <form (submit)="search(); $event.preventDefault()" novalidate>
+      @if (both()) {
+        <div class="field">
+          <label for="pg-src">Settings to use</label>
+          <select #srcBox id="pg-src" (change)="setSource(srcBox.value)">
+            <option value="DRAFT" [selected]="source() === 'DRAFT'">Draft</option>
+            <option value="PUBLISHED" [selected]="source() === 'PUBLISHED'">Live version</option>
+          </select>
+        </div>
+      } @else {
+        <p class="muted">Using the {{ source() === 'DRAFT' ? 'draft' : 'live version' }}.</p>
+      }
+
+      <div class="field">
+        <label for="pg-q">Question</label>
+        <textarea
+          #qBox
+          id="pg-q"
+          rows="3"
+          [attr.maxlength]="maxChars"
+          [value]="query()"
+          (input)="query.set(qBox.value)"
+          [attr.aria-invalid]="queryError() || localError() ? 'true' : null"
+          [attr.aria-describedby]="queryError() || localError() ? 'pg-q-err' : null"
+        ></textarea>
+        @if (queryError() || localError(); as msg) {
+          <p class="error-text" id="pg-q-err">{{ msg }}</p>
+        }
+      </div>
+      <div class="actions">
+        <button type="submit" class="primary" [disabled]="!canSearch()">{{ searching() ? 'Searching…' : 'Search' }}</button>
+      </div>
+    </form>
+
+    @if (view(); as b) {
+      @if (!queryError()) {
+        <div class="banner" role="alert">
+          <strong>{{ b.heading }}.</strong> {{ b.message }}
+          @if (problem()?.traceId) {
+            <span class="muted">Reference: <code>{{ problem()?.traceId }}</code></span>
+          }
+        </div>
+      }
+    }
+
+    <div role="status" aria-live="polite">
+      @if (result(); as r) {
+        <section class="subsection" aria-labelledby="pg-res-h">
+          <h3 id="pg-res-h">Results for “{{ asked() }}”</h3>
+          <p class="muted">Used {{ r.state === 'DRAFT' ? 'the draft' : 'version ' + r.versionNumber }}.</p>
+          @if (!r.sufficient) {
+            <p class="warning" role="note">
+              Not enough evidence. A chat would answer with:
+              <q>{{ r.abstainMessage ?? 'the platform default message' }}</q>
+            </p>
+          }
+          @if (r.results.length === 0) {
+            <p>Nothing found among the documents you may read.</p>
+          } @else {
+            <p class="muted">Best match: {{ scoreText(r.bestScore) }}</p>
+            <ol class="results">
+              @for (c of r.results; track c.source.chunkId) {
+                <li>
+                  <p class="muted">
+                    <strong>{{ c.rank }}.</strong> {{ scoreText(c.score) }} match, from
+                    <a [routerLink]="['/documents', c.source.documentId]">{{ c.source.fileName }}</a>
+                    <span>, version {{ c.source.versionNumber }}</span>
+                    @if (c.source.pageNumber !== null) {
+                      <span>, page {{ c.source.pageNumber }}</span>
+                    }
+                    @if (c.source.sectionPath) {
+                      <span>, {{ c.source.sectionPath }}</span>
+                    }
+                  </p>
+                  <blockquote class="passage">{{ c.text }}</blockquote>
+                </li>
+              }
+            </ol>
+          }
+        </section>
+      }
+    </div>
+  }
+</section>

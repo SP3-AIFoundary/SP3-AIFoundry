@@ -12,6 +12,7 @@ import { DocumentApi } from './document.api';
 import { DocumentDetail } from './document.models';
 import { ACCEPT_ATTRIBUTE, JOB_LABEL, POLL_MILLIS, SCAN_LABEL, checkFile, documentProblemView, errorCodeText, formatBytes, isInProgress, typeLabel } from './document.text';
 import { ProcessingBadge } from './processing-badge';
+import { AccessPanel } from '../access/access-panel';
 
 type Phase = 'loading' | 'ready' | 'error';
 type Action = 'archive' | 'restore';
@@ -21,7 +22,7 @@ type Banner = ProblemView & { traceId: string | null; stale: boolean };
 @Component({
   selector: 'app-document-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, RouterLink, StateMessage, StatusBadge, ProcessingBadge],
+  imports: [DatePipe, RouterLink, StateMessage, StatusBadge, ProcessingBadge, AccessPanel],
   templateUrl: './document-detail.page.html',
 })
 export class DocumentDetailPage {
@@ -75,6 +76,11 @@ export class DocumentDetailPage {
 
   protected reload(): void {
     this.fetch(this.documentId(), true);
+  }
+
+  /** After the access list changed: the document version moved on, so fetch it again without the loading state. */
+  protected refresh(): void {
+    this.fetch(this.documentId(), false);
   }
 
   private fetch(id: string, visible: boolean): void {

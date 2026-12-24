@@ -1,0 +1,257 @@
+@switch (phase()) {
+  @case ("loading") {
+    <div aria-busy="true" aria-label="Loading settings">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ("error") {
+    @if (loadView(); as v) {
+      <section class="state" role="alert">
+        <h2>{{ v.heading }}</h2>
+        <p>{{ v.message }}</p>
+        @if (loadProblem()?.traceId) {
+          <p class="muted">
+            Reference: <code>{{ loadProblem()?.traceId }}</code>
+          </p>
+        }
+        <div class="actions"><button type="button" class="primary" (click)="loadLists()">Try again</button></div>
+      </section>
+    }
+  }
+  @case ("ready") {
+    <form class="card" aria-labelledby="cfg-h" (submit)="save(); $event.preventDefault()" novalidate>
+      <h2 id="cfg-h">Configuration</h2>
+      @if (!editable()) {
+        <p class="warning" role="note">This assistant is archived and read-only. Restore it to edit it again.</p>
+      }
+      @if (detail().draft === null && detail().published !== null) {
+        <p class="hint">
+          There is no draft yet. Saving creates one from the live version; the live version keeps running until you publish.
+        </p>
+      }
+
+      @if (banner(); as b) {
+        <div class="banner" role="alert">
+          <strong>{{ b.heading }}.</strong> {{ b.message }}
+          @if (problem()?.traceId) {
+            <span class="muted"
+              >Reference: <code>{{ problem()?.traceId }}</code></span
+            >
+          }
+        </div>
+      }
+
+      <div class="field">
+        <label for="a-name">Name <span class="required-mark" aria-hidden="true">*</span></label>
+        <input
+          #nameBox
+          id="a-name"
+          type="text"
+          required
+          [attr.maxlength]="limits.nameMax"
+          autocomplete="off"
+          [value]="form().name"
+          (input)="set('name', nameBox.value)"
+          [disabled]="!editable()"
+          [attr.aria-invalid]="fieldError('name') ? 'true' : null"
+          [attr.aria-describedby]="fieldError('name') ? 'a-name-err' : null"
+        />
+        @if (fieldError("name"); as m) {
+          <p class="error-text" id="a-name-err">{{ m }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="a-desc">Description</label>
+        <textarea
+          #descriptionBox
+          id="a-desc"
+          rows="2"
+         
+          [attr.maxlength]="limits.descriptionMax"
+          [value]="form().description"
+          (input)="set('description', descriptionBox.value)"
+          [disabled]="!editable()"
+          [attr.aria-invalid]="fieldError('description') ? 'true' : null"
+          [attr.aria-describedby]="fieldError('description') ? 'a-desc-err' : 'a-desc-hint'"
+        ></textarea>
+        <p class="hint" id="a-desc-hint">Shown to people who may use the assistant. At most 500 characters.</p>
+        @if (fieldError("description"); as m) {
+          <p class="error-text" id="a-desc-err">{{ m }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="a-instr">Instructions</label>
+        <textarea
+          #instructionsBox
+          id="a-instr"
+          rows="10"
+          class="tall"
+          [attr.maxlength]="limits.instructionsMax"
+          [value]="form().instructions"
+          (input)="set('instructions', instructionsBox.value)"
+          [disabled]="!editable()"
+          [attr.aria-invalid]="fieldError('instructions') ? 'true' : null"
+          [attr.aria-describedby]="fieldError('instructions') ? 'a-instr-err' : 'a-instr-hint'"
+        ></textarea>
+        <p class="hint" id="a-instr-hint">
+          Plain text that tells the assistant how to behave and answer. Required to publish. {{ counts().instructions }} of 4000 characters.
+          Instructions are visible only to people who manage assistants.
+        </p>
+        @if (fieldError("instructions"); as m) {
+          <p class="error-text" id="a-instr-err">{{ m }}</p>
+        }
+      </div>
+
+      <h3>Knowledge</h3>
+      <fieldset>
+        <legend>Knowledge bases (1 to {{ limits.maxKnowledgeBases }}, all with the same embedding model)</legend>
+        @for (kb of kbChoices(); track kb.id) {
+          <label class="choice">
+            <input #cb type="checkbox" [checked]="isChosen(kb.id)" [disabled]="!editable()" (change)="toggleKb(kb.id, cb.checked)" />
+            {{ kb.name }}
+            @if (kb.archived) {
+              <span class="muted">(archived: remove it or restore it)</span>
+            }
+          </label>
+        } @empty {
+          <p class="muted">There are no active knowledge bases. Create one and add documents first.</p>
+        }
+        @if (fieldError("knowledgeBaseIds"); as m) {
+          <p class="error-text">{{ m }}</p>
+        }
+      </fieldset>
+
+      <h3>Model</h3>
+      <div class="field">
+        <label for="a-model">Chat model</label>
+        <select
+          #modelBox
+          id="a-model"
+          [disabled]="!editable()"
+          (change)="set('modelId', modelBox.value)"
+          [attr.aria-invalid]="fieldError('modelId') ? 'true' : null"
+          [attr.aria-describedby]="fieldError('modelId') ? 'a-model-err' : null"
+        >
+          <option value="" [selected]="form().modelId === ''">Choose a model…</option>
+          @for (m of modelChoices(); track m.id) {
+            <option [value]="m.id" [selected]="form().modelId === m.id">{{ m.label }}</option>
+          }
+        </select>
+        @if (models().length === 0) {
+          <p class="hint">No chat model is enabled for your organisation yet. Ask your administrator.</p>
+        }
+        @if (fieldError("modelId"); as m) {
+          <p class="error-text" id="a-model-err">{{ m }}</p>
+        }
+      </div>
+      <div class="two-col">
+        <div class="field">
+          <label for="a-temp">Temperature (0 to 1)</label>
+          <input
+            #temperatureBox
+            id="a-temp"
+            type="text"
+            inputmode="decimal"
+            [value]="form().temperature"
+            (input)="set('temperature', temperatureBox.value)"
+            [disabled]="!editable()"
+            [attr.aria-invalid]="fieldError('temperature') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('temperature') ? 'a-temp-err' : 'a-temp-hint'"
+          />
+          <p class="hint" id="a-temp-hint">Empty uses the provider default. Lower is more predictable.</p>
+          @if (fieldError("temperature"); as m) {
+            <p class="error-text" id="a-temp-err">{{ m }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="a-tokens">Longest answer (tokens)</label>
+          <input
+            #maxOutputTokensBox
+            id="a-tokens"
+            type="text"
+            inputmode="numeric"
+            [value]="form().maxOutputTokens"
+            (input)="set('maxOutputTokens', maxOutputTokensBox.value)"
+            [disabled]="!editable()"
+            [attr.aria-invalid]="fieldError('maxOutputTokens') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('maxOutputTokens') ? 'a-tokens-err' : 'a-tokens-hint'"
+          />
+          <p class="hint" id="a-tokens-hint">Empty uses the model default.</p>
+          @if (fieldError("maxOutputTokens"); as m) {
+            <p class="error-text" id="a-tokens-err">{{ m }}</p>
+          }
+        </div>
+      </div>
+
+      <h3>Finding passages</h3>
+      <div class="two-col">
+        <div class="field">
+          <label for="a-limit">Passages per question (1 to 20)</label>
+          <input
+            #retrievalLimitBox
+            id="a-limit"
+            type="text"
+            inputmode="numeric"
+            [value]="form().retrievalLimit"
+            (input)="set('retrievalLimit', retrievalLimitBox.value)"
+            [disabled]="!editable()"
+            [attr.aria-invalid]="fieldError('retrievalLimit') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('retrievalLimit') ? 'a-limit-err' : 'a-limit-hint'"
+          />
+          <p class="hint" id="a-limit-hint">How many passages are given to the assistant. Default 8.</p>
+          @if (fieldError("retrievalLimit"); as m) {
+            <p class="error-text" id="a-limit-err">{{ m }}</p>
+          }
+        </div>
+        <div class="field">
+          <label for="a-min">Minimum match (0 to 1)</label>
+          <input
+            #minSimilarityBox
+            id="a-min"
+            type="text"
+            inputmode="decimal"
+            [value]="form().minSimilarity"
+            (input)="set('minSimilarity', minSimilarityBox.value)"
+            [disabled]="!editable()"
+            [attr.aria-invalid]="fieldError('minSimilarity') ? 'true' : null"
+            [attr.aria-describedby]="fieldError('minSimilarity') ? 'a-min-err' : 'a-min-hint'"
+          />
+          <p class="hint" id="a-min-hint">Below this the assistant answers with the message below instead. Empty means no minimum.</p>
+          @if (fieldError("minSimilarity"); as m) {
+            <p class="error-text" id="a-min-err">{{ m }}</p>
+          }
+        </div>
+      </div>
+      <div class="field">
+        <label for="a-abstain">Message when nothing relevant is found</label>
+        <textarea
+          #abstainMessageBox
+          id="a-abstain"
+          rows="2"
+         
+          [attr.maxlength]="limits.abstainMax"
+          [value]="form().abstainMessage"
+          (input)="set('abstainMessage', abstainMessageBox.value)"
+          [disabled]="!editable()"
+          [attr.aria-invalid]="fieldError('abstainMessage') ? 'true' : null"
+          [attr.aria-describedby]="fieldError('abstainMessage') ? 'a-abstain-err' : 'a-abstain-hint'"
+        ></textarea>
+        <p class="hint" id="a-abstain-hint">Empty uses the platform default text.</p>
+        @if (fieldError("abstainMessage"); as m) {
+          <p class="error-text" id="a-abstain-err">{{ m }}</p>
+        }
+      </div>
+
+      @if (editable()) {
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="saving() || !dirty()">{{ saving() ? "Saving…" : "Save draft" }}</button>
+          <button type="button" [disabled]="saving() || !dirty()" (click)="discard()">Discard changes</button>
+          @if (dirty()) {
+            <span class="muted" role="status">You have unsaved changes.</span>
+          }
+        </div>
+      }
+    </form>
+  }
+}

@@ -46,6 +46,10 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.NOT_FOUND, code, message, null);
     }
 
+    public static ApiException conflict(String code, String message, List<FieldIssue> details) {
+        return new ApiException(HttpStatus.CONFLICT, code, message, details);
+    }
+
     public static ApiException conflict(String code, String message) {
         return new ApiException(HttpStatus.CONFLICT, code, message, null);
     }

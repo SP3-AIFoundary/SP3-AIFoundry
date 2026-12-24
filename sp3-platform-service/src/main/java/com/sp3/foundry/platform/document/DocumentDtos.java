@@ -13,7 +13,7 @@ public final class DocumentDtos {
                                   String checksumSha256, String scanStatus, String processingStatus, String errorCode,
                                   Integer pageCount, Integer chunkCount, Instant createdAt) {}
 
-    public record DocumentResponse(UUID documentId, UUID knowledgeBaseId, String fileName, String status,
+    public record DocumentResponse(UUID documentId, UUID knowledgeBaseId, String fileName, String status, String accessMode,
                                    VersionResponse currentVersion, Instant createdAt, Instant updatedAt, Instant archivedAt,
                                    long version) {}
 

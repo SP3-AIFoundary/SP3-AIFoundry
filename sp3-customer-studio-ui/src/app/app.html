@@ -7,6 +7,15 @@
       @if (session.hasAny('TENANT_KB_READ', 'TENANT_KB_MANAGE')) {
         <a routerLink="/knowledge-bases" routerLinkActive="active">Knowledge bases</a>
       }
+      @if (session.has('TENANT_ASSISTANT_MANAGE')) {
+        <a routerLink="/assistants" routerLinkActive="active">Assistants</a>
+      }
+      @if (session.hasAny('TENANT_USER_READ', 'TENANT_USER_MANAGE')) {
+        <a routerLink="/departments" routerLinkActive="active">Departments</a>
+      }
+      @if (session.has('TENANT_KB_MANAGE')) {
+        <a routerLink="/try-a-question" routerLinkActive="active">Try a question</a>
+      }
     </nav>
     <div class="user-menu">
       <span class="muted" [attr.title]="u.email">{{ u.displayName }}</span>

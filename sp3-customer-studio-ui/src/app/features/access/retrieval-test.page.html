@@ -1,0 +1,125 @@
+<div class="page-head">
+  <h1>Try a question</h1>
+</div>
+
+<p class="muted">
+  See which passages an assistant could use to answer a question. You see only passages from documents <strong>you</strong> may read; owners and
+  administrators are not shown restricted documents they are not listed on.
+</p>
+<p class="muted">The question text is sent to the embedding provider of the knowledge base to find matching passages. It is not stored.</p>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading knowledge bases">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (loadView(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="loadProblem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (kbs().length === 0) {
+      <app-state-message kind="empty" heading="No active knowledge bases" message="Create a knowledge base, add documents and choose an embedding model first.">
+        <a class="btn primary" routerLink="/knowledge-bases">Go to knowledge bases</a>
+      </app-state-message>
+    } @else {
+      <form class="card" aria-labelledby="ask-h" (submit)="search(); $event.preventDefault()" novalidate>
+        <h2 id="ask-h">Question</h2>
+
+        <fieldset>
+          <legend>Search in (up to {{ maxKbs }})</legend>
+          @for (kb of kbs(); track kb.knowledgeBaseId) {
+            <label class="choice">
+              <input #cb type="checkbox" [checked]="isChosen(kb.knowledgeBaseId)" (change)="toggle(kb.knowledgeBaseId, cb.checked)" />
+              {{ kb.name }}
+            </label>
+          }
+        </fieldset>
+
+        <div class="field">
+          <label for="rq">Question</label>
+          <textarea
+            #qBox
+            id="rq"
+            rows="3"
+            [attr.maxlength]="maxChars"
+            [value]="query()"
+            (input)="query.set(qBox.value)"
+            [attr.aria-invalid]="queryError() || localError() ? 'true' : null"
+            [attr.aria-describedby]="queryError() || localError() ? 'rq-err' : null"
+          ></textarea>
+          @if (queryError() || localError(); as msg) {
+            <p class="error-text" id="rq-err">{{ msg }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <label for="rl">Passages to show</label>
+          <select #lBox id="rl" (change)="setLimit(lBox.value)">
+            @for (n of limits; track n) {
+              <option [value]="n" [selected]="n === limit()">{{ n }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="!canSearch()">{{ searching() ? 'Searching…' : 'Search' }}</button>
+        </div>
+      </form>
+
+      @if (view(); as b) {
+        @if (!queryError()) {
+          <div class="banner" role="alert">
+            <strong>{{ b.heading }}.</strong> {{ b.message }}
+            @if (problem()?.traceId) {
+              <span class="muted">Reference: <code>{{ problem()?.traceId }}</code></span>
+            }
+          </div>
+        }
+      }
+
+      <div role="status" aria-live="polite">
+        @if (result(); as r) {
+          <section class="card" aria-labelledby="res-h">
+            <h2 id="res-h">Results for “{{ asked() }}”</h2>
+            @if (r.results.length === 0) {
+              <p>
+                Nothing found among the documents you may read. Either no document matches, or the matching documents are not open to you, or they are
+                not indexed yet.
+              </p>
+            } @else {
+              @if (!r.sufficient) {
+                <p class="warning" role="note">The best match is weak. An assistant would not treat this as enough evidence.</p>
+              }
+              <p class="muted">Best match: {{ scoreText(r.bestScore) }}</p>
+              <ol class="results">
+                @for (c of r.results; track c.source.chunkId) {
+                  <li>
+                    <p class="muted">
+                      <strong>{{ c.rank }}.</strong> {{ scoreText(c.score) }} match, from
+                      <a [routerLink]="['/documents', c.source.documentId]">{{ c.source.fileName }}</a>
+                      <span>, version {{ c.source.versionNumber }}</span>
+                      @if (c.source.pageNumber !== null) {
+                        <span>, page {{ c.source.pageNumber }}</span>
+                      }
+                      @if (c.source.sectionPath) {
+                        <span>, {{ c.source.sectionPath }}</span>
+                      }
+                      <span>, in {{ kbName(c.source.knowledgeBaseId) }}</span>
+                    </p>
+                    <blockquote class="passage">{{ c.text }}</blockquote>
+                  </li>
+                }
+              </ol>
+            }
+          </section>
+        }
+      </div>
+    }
+  }
+}

@@ -1,0 +1,169 @@
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading assistant">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="reload()">Try again</button>
+        <a class="btn" routerLink="/assistants">Back to assistants</a>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (detail(); as d) {
+      <div class="page-head">
+        <h1>{{ d.summary.name }}</h1>
+        <app-assistant-badge [status]="d.summary.status" [needsAttention]="d.summary.needsAttention" />
+      </div>
+      <p class="muted">
+        @if (d.summary.currentVersionNumber !== null) {
+          Live version {{ d.summary.currentVersionNumber }}.
+        } @else {
+          Not published yet.
+        }
+        @if (d.draft) {
+          There is a draft with changes that are not live.
+        }
+        Last changed <time [attr.datetime]="d.summary.updatedAt">{{ d.summary.updatedAt | date: 'medium' }}</time>.
+        <a routerLink="/assistants">Back to assistants</a>
+      </p>
+
+      @if (d.summary.status === 'ARCHIVED') {
+        <p class="warning" role="note">This assistant is archived. People cannot use it and it cannot be edited. Its name stays reserved. Restore it to use it again.</p>
+      }
+
+      @if (d.publishedIssues.length > 0) {
+        <div class="banner" role="alert">
+          <strong>The live version needs attention.</strong> Chat will not use it until this is fixed.
+          <ul class="issue-list">
+            @for (i of d.publishedIssues; track i.code + i.message) {
+              <li>{{ i.message }}</li>
+            }
+          </ul>
+          <p class="muted">Fix it in the draft and publish again.</p>
+        </div>
+      }
+
+      <div class="actions" role="group" aria-label="Actions">
+        @if (d.summary.status === 'ARCHIVED') {
+          <button type="button" class="primary" (click)="open('restore')">Restore</button>
+        } @else {
+          <button type="button" class="primary" [disabled]="!canPublish()" (click)="open('publish')">Publish</button>
+          <button type="button" (click)="open('archive')">Archive</button>
+        }
+      </div>
+      @if (d.summary.status !== 'ARCHIVED' && configDirty()) {
+        <p class="hint">Save your changes in Configuration before publishing.</p>
+      } @else if (d.summary.status !== 'ARCHIVED' && d.draft === null) {
+        <p class="hint">There is nothing to publish: make a change in Configuration first.</p>
+      }
+
+      <div class="tabs" role="tablist" aria-label="Assistant sections">
+        @for (t of tabs; track t.id; let i = $index) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'tab-' + t.id"
+            [attr.aria-selected]="tab() === t.id"
+            [attr.aria-controls]="'panel-' + t.id"
+            [attr.tabindex]="tab() === t.id ? 0 : -1"
+            (click)="select(t.id)"
+            (keydown)="onTabKey($event, i)"
+          >
+            {{ t.label }}
+          </button>
+        }
+      </div>
+
+      <div role="tabpanel" id="panel-config" aria-labelledby="tab-config" [hidden]="tab() !== 'config'">
+        <app-assistant-config-panel [detail]="d" [editable]="editable()" (saved)="onDetail($event)" (dirtyChange)="configDirty.set($event)" />
+      </div>
+      @if (opened().has('access')) {
+        <div role="tabpanel" id="panel-access" aria-labelledby="tab-access" [hidden]="tab() !== 'access'">
+          <app-assistant-access-panel
+            [assistantId]="d.summary.assistantId"
+            [assistantVersion]="d.summary.version"
+            [editable]="editable()"
+            (changed)="onAccessChanged()"
+          />
+        </div>
+      }
+      @if (opened().has('versions')) {
+        <div role="tabpanel" id="panel-versions" aria-labelledby="tab-versions" [hidden]="tab() !== 'versions'">
+          <app-assistant-versions-panel [detail]="d" [editable]="editable()" (copied)="onDetail($event)" />
+        </div>
+      }
+      @if (opened().has('try')) {
+        <div role="tabpanel" id="panel-try" aria-labelledby="tab-try" [hidden]="tab() !== 'try'">
+          <app-assistant-playground-panel [detail]="d" [unsaved]="configDirty()" />
+        </div>
+      }
+
+      <dialog #confirmDialog aria-labelledby="confirm-dialog-title" (close)="onDialogClosed()">
+        @if (pending(); as action) {
+          <form (submit)="confirm(); $event.preventDefault()" novalidate>
+            <h2 id="confirm-dialog-title">
+              {{ action === 'publish' ? 'Publish this assistant?' : action === 'archive' ? 'Archive this assistant?' : 'Restore this assistant?' }}
+            </h2>
+            @if (action === 'publish') {
+              @if (d.draftIssues.length > 0) {
+                <p>The draft cannot be published yet. Fix these first:</p>
+                <ul class="issue-list">
+                  @for (i of d.draftIssues; track i.code + i.message) {
+                    <li>{{ i.message }}</li>
+                  }
+                </ul>
+              } @else {
+                <p>
+                  The draft becomes
+                  {{ d.summary.currentVersionNumber === null ? 'the first live version' : 'version ' + (d.draft?.versionNumber ?? '') + ', and it replaces the live version' }}.
+                  @if (d.summary.currentVersionNumber !== null) {
+                    The old version stays in the history.
+                  }
+                  People may use the assistant as set in Access.
+                </p>
+              }
+            } @else if (action === 'archive') {
+              <p>People can no longer use it and it cannot be edited while archived. Nothing is deleted, its name stays reserved, and you can restore it at any time.</p>
+            } @else {
+              <p>It returns to the state it had before it was archived and can be edited again.</p>
+            }
+
+            @if (dialogBanner(); as b) {
+              <div class="banner" role="alert">
+                <strong>{{ b.heading }}.</strong> {{ b.message }}
+                @if (b.details.length > 0) {
+                  <ul class="issue-list">
+                    @for (x of b.details; track x.field + x.message) {
+                      <li>{{ x.message }}</li>
+                    }
+                  </ul>
+                }
+                @if (b.traceId) {
+                  <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+                }
+                @if (b.stale) {
+                  <div class="actions"><button type="button" (click)="reloadAfterConflict()">Reload assistant</button></div>
+                }
+              </div>
+            }
+
+            <div class="actions">
+              <button type="button" (click)="cancel()">{{ action === 'publish' && d.draftIssues.length > 0 ? 'Close' : 'Cancel' }}</button>
+              @if (!(action === 'publish' && d.draftIssues.length > 0)) {
+                <button type="submit" class="primary" [disabled]="submitting()">
+                  {{ submitting() ? 'Working…' : action === 'publish' ? 'Publish' : action === 'archive' ? 'Archive' : 'Restore' }}
+                </button>
+              }
+            </div>
+          </form>
+        }
+      </dialog>
+    }
+  }
+}

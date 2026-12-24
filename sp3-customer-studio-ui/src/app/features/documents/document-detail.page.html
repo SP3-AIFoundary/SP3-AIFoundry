@@ -101,6 +101,8 @@
               <dt>Passages</dt>
               <dd>{{ v.chunkCount }}</dd>
             }
+            <dt>Visible to</dt>
+            <dd>{{ doc.accessMode === 'RESTRICTED' ? 'Only listed people and departments' : 'Everyone in the organisation' }}</dd>
             <dt>Virus scan</dt>
             <dd>{{ scanLabel[v.scanStatus] }}</dd>
             <dt>Uploaded</dt>
@@ -110,6 +112,10 @@
           <p class="muted">This document has no version.</p>
         }
       </section>
+
+      @if (canManage()) {
+        <app-access-panel [documentId]="doc.documentId" [editable]="doc.status === 'ACTIVE'" (changed)="refresh()" />
+      }
 
       <section class="card" aria-labelledby="versions-h">
         <h2 id="versions-h">Versions</h2>

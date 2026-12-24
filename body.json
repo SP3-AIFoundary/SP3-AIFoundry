@@ -1,0 +1,11 @@
+{
+	"model": "nvidia/nemotron-3-ultra-550b-a55b",
+	"messages": [
+		{
+			"role": "user",
+			"content": "Reply with the single word: ok"
+		}
+	],
+	"max_tokens": 512,
+	"stream": false
+}

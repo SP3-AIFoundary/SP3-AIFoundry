@@ -399,10 +399,11 @@ class EmbeddingIndexingIT {
         return Long.parseLong(adminRows("SELECT count(*) FROM knowledge.chunk_embeddings WHERE document_id = '" + documentId + "'").get(0));
     }
 
-    private List<ScoredChunk> nearest(UUID tenant, List<UUID> kbs, float[] query, int limit) {
+    /** Searches as the organisation's owner, who may read every (open) document of the tenant. */
+    private List<ScoredChunk> nearest(Org org, List<UUID> kbs, float[] query, int limit) {
         return new TransactionTemplate(txManager).execute(s -> {
-            rls.apply(tenant, null, false);
-            return search.nearest(tenant, kbs, query, limit);
+            rls.apply(org.tenant(), null, false);
+            return search.nearest(org.tenant(), org.owner().id(), kbs, query, limit, null);
         });
     }
 
@@ -645,7 +646,7 @@ class EmbeddingIndexingIT {
 
         float[] queryAlpha = vectorFor("alpha", DIMS);
         UUID kbId = UUID.fromString(kb);
-        List<ScoredChunk> hits = nearest(org.tenant(), List.of(kbId), queryAlpha, 10);
+        List<ScoredChunk> hits = nearest(org, List.of(kbId), queryAlpha, 10);
         assertThat(hits).hasSize(2);
         assertThat(hits.get(0).documentId().toString()).isEqualTo(alphaDoc);
         assertThat(hits.get(0).cosineDistance()).isLessThan(0.0001);
@@ -653,30 +654,30 @@ class EmbeddingIndexingIT {
         assertThat(hits.get(1).cosineDistance()).isGreaterThan(0.9);
         assertThat(hits.get(0).knowledgeBaseId()).isEqualTo(kbId);
         assertThat(hits.get(0).content()).contains("alpha");
-        assertThat(nearest(org.tenant(), List.of(kbId), queryAlpha, 1)).hasSize(1);
+        assertThat(nearest(org, List.of(kbId), queryAlpha, 1)).hasSize(1);
 
         // only the asked-for knowledge bases of the caller's tenant
-        assertThat(nearest(org.tenant(), List.of(kbId, UUID.fromString(kb2)), queryAlpha, 10)).hasSize(3);
-        assertThat(nearest(org.tenant(), List.of(UUID.fromString(otherKb)), queryAlpha, 10)).as("another tenant's base").isEmpty();
-        assertThat(nearest(other.tenant(), List.of(kbId), queryAlpha, 10)).as("asked as the other tenant").isEmpty();
+        assertThat(nearest(org, List.of(kbId, UUID.fromString(kb2)), queryAlpha, 10)).hasSize(3);
+        assertThat(nearest(org, List.of(UUID.fromString(otherKb)), queryAlpha, 10)).as("another tenant's base").isEmpty();
+        assertThat(nearest(other, List.of(kbId), queryAlpha, 10)).as("asked as the other tenant").isEmpty();
 
         // archived document and archived knowledge base drop out
         JsonNode betaJson = read(getAs(owner, DOCS + "/" + betaDoc)).get("document");
         send(post(DOCS + "/" + betaDoc + "/archive"), owner, "\"" + betaJson.get("version").asLong() + "\"", null).andExpect(status().isOk());
-        assertThat(nearest(org.tenant(), List.of(kbId), queryAlpha, 10)).extracting(c -> c.documentId().toString()).containsExactly(alphaDoc);
+        assertThat(nearest(org, List.of(kbId), queryAlpha, 10)).extracting(c -> c.documentId().toString()).containsExactly(alphaDoc);
         send(post(KB_BASE + "/" + kb2 + "/archive"), owner, kbEtag(owner, kb2), null).andExpect(status().isOk());
-        assertThat(nearest(org.tenant(), List.of(UUID.fromString(kb2)), queryAlpha, 10)).isEmpty();
+        assertThat(nearest(org, List.of(UUID.fromString(kb2)), queryAlpha, 10)).isEmpty();
 
         // a new version replaces the old one in search as soon as it is current, even before it is indexed
         mvc.perform(multipart(DOCS + "/" + alphaDoc + "/versions")
                         .file(new MockMultipartFile("file", "v2.txt", "text/plain", alpha().getBytes(StandardCharsets.UTF_8)))
                         .header("Authorization", "Bearer " + owner).header("If-Match", "\"" + read(getAs(owner, DOCS + "/" + alphaDoc)).get("document").get("version").asLong() + "\""))
                 .andExpect(status().isOk());
-        assertThat(nearest(org.tenant(), List.of(kbId), queryAlpha, 10)).isEmpty();
+        assertThat(nearest(org, List.of(kbId), queryAlpha, 10)).isEmpty();
         processAll();
         indexAll();
-        assertThat(nearest(org.tenant(), List.of(kbId), queryAlpha, 10)).hasSize(1);
-        assertThat(nearest(org.tenant(), List.of(kbId), queryAlpha, 10).get(0).versionId().toString())
+        assertThat(nearest(org, List.of(kbId), queryAlpha, 10)).hasSize(1);
+        assertThat(nearest(org, List.of(kbId), queryAlpha, 10).get(0).versionId().toString())
                 .isEqualTo(adminRows("SELECT current_version_id FROM knowledge.documents WHERE document_id = '" + alphaDoc + "'").get(0));
     }
 }

@@ -63,8 +63,19 @@
         @if (canManage()) {
           @if (!canListModels()) {
             <p class="muted">You need permission to see the available models before you can choose one.</p>
+          } @else if (modelsFailed()) {
+            <p class="muted" role="alert">The available models could not be loaded. Reload the page and try again.</p>
           } @else if (modelsLoaded() && usable().length === 0) {
             <p class="muted">No embedding model with {{ supported }} dimensions is enabled for your organisation. Ask your administrator to enable one.</p>
+            @if (unusable().length > 0) {
+              <p class="muted">
+                Enabled embedding models with another vector size:
+                @for (m of unusable(); track m.modelId; let last = $last) {
+                  {{ m.displayName }} ({{ m.embeddingDimensions ?? 'size not set' }}){{ last ? '.' : ',' }}
+                }
+                The vector size of the model must be {{ supported }}; an administrator can correct it in the model settings.
+              </p>
+            }
           } @else if (canChoose()) {
             <div class="field">
               <label for="emb-model">{{ s.modelChosen ? 'Change the embedding model' : 'Choose an embedding model' }}</label>

@@ -44,6 +44,7 @@ export class EmbeddingPanel {
   protected readonly problem = signal<ApiProblem | null>(null);
   protected readonly models = signal<EmbeddingModelOption[]>([]);
   protected readonly modelsLoaded = signal(false);
+  protected readonly modelsFailed = signal(false);
   protected readonly selected = signal('');
   protected readonly working = signal(false);
   protected readonly banner = signal<Banner | null>(null);
@@ -56,6 +57,8 @@ export class EmbeddingPanel {
 
   /** Models of the supported size; other sizes cannot be used. */
   protected readonly usable = computed(() => this.models().filter((m) => m.embeddingDimensions === SUPPORTED_DIMENSIONS));
+  /** Enabled embedding models that cannot be used because their vector size is not the supported one. */
+  protected readonly unusable = computed(() => this.models().filter((m) => m.embeddingDimensions !== SUPPORTED_DIMENSIONS));
   protected readonly hasIndexed = computed(() => (this.status()?.documentsIndexed ?? 0) > 0);
   /** Choosing is free until a document is indexed; after that the model changes through re-indexing. */
   protected readonly canChoose = computed(() => this.canManage() && !this.hasIndexed());
@@ -113,7 +116,10 @@ export class EmbeddingPanel {
         this.modelsLoaded.set(true);
         this.preselect();
       },
-      error: () => this.modelsLoaded.set(true),
+      error: () => {
+        this.modelsFailed.set(true);
+        this.modelsLoaded.set(true);
+      },
     });
   }
 

@@ -1,0 +1,161 @@
+@switch (phase()) {
+  @case ('loading') {
+    <p><a routerLink="/departments">&larr; Back to departments</a></p>
+    <div aria-busy="true" aria-label="Loading department">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  }
+  @case ('error') {
+    <p><a routerLink="/departments">&larr; Back to departments</a></p>
+    @if (view(); as v) {
+      <app-state-message
+        [kind]="v.kind"
+        [heading]="problem()?.kind === 'not-found' ? 'Department not found' : v.heading"
+        [message]="problem()?.kind === 'not-found' ? 'This department does not exist or the link is wrong.' : v.message"
+        [traceId]="problem()?.traceId ?? null"
+      >
+        @if (problem()?.kind !== 'not-found') {
+          <button type="button" class="primary" (click)="reload()">Try again</button>
+        }
+        <a class="btn" routerLink="/departments">Back to departments</a>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (detail(); as d) {
+      <p><a routerLink="/departments">&larr; Back to departments</a></p>
+      <div class="page-head">
+        <h1>{{ d.department.name }}</h1>
+        @if (canManage()) {
+          <span class="actions"><button type="button" (click)="openDelete()">Delete department</button></span>
+        }
+      </div>
+
+      @if (banner(); as b) {
+        <div class="banner" role="alert">
+          <strong>{{ b.heading }}.</strong> {{ b.message }}
+          @if (b.traceId) {
+            <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+          }
+          @if (b.stale) {
+            <div class="actions"><button type="button" (click)="reload()">Reload department</button></div>
+          }
+        </div>
+      }
+
+      <section class="card" aria-labelledby="details-h">
+        <h2 id="details-h">Details</h2>
+        @if (canManage()) {
+          <form (submit)="saveDetails(); $event.preventDefault()" novalidate>
+            <div class="field">
+              <label for="dd-name">Name</label>
+              <input
+                #nameBox
+                id="dd-name"
+                maxlength="100"
+                autocomplete="off"
+                [value]="name()"
+                (input)="name.set(nameBox.value)"
+                [attr.aria-invalid]="nameError() ? 'true' : null"
+                [attr.aria-describedby]="nameError() ? 'dd-name-err' : null"
+              />
+              @if (nameError(); as msg) {
+                <p class="error-text" id="dd-name-err">{{ msg }}</p>
+              }
+            </div>
+            <div class="field">
+              <label for="dd-desc">Description</label>
+              <input #descBox id="dd-desc" maxlength="500" autocomplete="off" [value]="description()" (input)="description.set(descBox.value)" />
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary" [disabled]="working() || !detailsChanged() || !name().trim()">Save details</button>
+            </div>
+          </form>
+        } @else {
+          <dl class="details">
+            <dt>Name</dt>
+            <dd>{{ d.department.name }}</dd>
+            <dt>Description</dt>
+            <dd>{{ d.department.description }}</dd>
+          </dl>
+        }
+        <p class="muted">Last changed <time [attr.datetime]="d.department.updatedAt">{{ d.department.updatedAt | date: 'medium' }}</time></p>
+      </section>
+
+      <section class="card" aria-labelledby="members-h">
+        <h2 id="members-h">Members ({{ members().length }})</h2>
+        @if (membersError(); as msg) {
+          <p class="error-text" role="alert">{{ msg }}</p>
+        }
+        @if (members().length === 0) {
+          <p class="muted">This department has no members.</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">Members of this department</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">E-mail</th>
+                  @if (canManage()) {
+                    <th scope="col"><span class="sr-only">Actions</span></th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of members(); track m.userId) {
+                  <tr>
+                    <td>{{ m.displayName }}</td>
+                    <td>{{ m.email }}</td>
+                    @if (canManage()) {
+                      <td><button type="button" (click)="removeMember(m.userId)" [attr.aria-label]="'Remove ' + m.displayName">Remove</button></td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (canManage()) {
+          @if (members().length >= maxMembers) {
+            <p class="muted">A department can have at most {{ maxMembers }} members.</p>
+          } @else {
+            <app-member-picker inputId="dd-add" label="Find a person to add" [exclude]="memberIds()" (picked)="addMember($event)" />
+          }
+          <div class="actions">
+            <button type="button" class="primary" [disabled]="working() || !membersChanged()" (click)="saveMembers()">Save members</button>
+            @if (membersChanged()) {
+              <button type="button" [disabled]="working()" (click)="discardMembers()">Discard changes</button>
+            }
+          </div>
+          @if (membersChanged()) {
+            <p class="muted" role="status">You have unsaved changes to the member list.</p>
+          }
+        }
+      </section>
+
+      <dialog #deleteDialog aria-labelledby="delete-dialog-title">
+        <form (submit)="confirmDelete(); $event.preventDefault()" novalidate>
+          <h2 id="delete-dialog-title">Delete this department?</h2>
+          <p>Its members stay in your organisation. A department that is listed on a restricted document cannot be deleted.</p>
+          @if (dialogBanner(); as b) {
+            <div class="banner" role="alert">
+              <strong>{{ b.heading }}.</strong> {{ b.message }}
+              @if (b.traceId) {
+                <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+              }
+              @if (b.stale) {
+                <div class="actions"><button type="button" (click)="reloadAfterConflict()">Reload department</button></div>
+              }
+            </div>
+          }
+          <div class="actions">
+            <button type="button" (click)="cancelDelete()">Cancel</button>
+            <button type="submit" class="primary" [disabled]="working()">{{ working() ? 'Working…' : 'Delete' }}</button>
+          </div>
+        </form>
+      </dialog>
+    }
+  }
+}
