@@ -1,9 +1,11 @@
 import { Routes } from '@angular/router';
+import { chatMatcher } from './features/chat/chat.matcher';
 import { authGuard, guestGuard, permissionGuard, signedInGuard } from './core/auth/auth.guards';
 
 const KB_READ = ['TENANT_KB_READ', 'TENANT_KB_MANAGE'];
 const DOC_READ = ['TENANT_DOC_READ', 'TENANT_DOC_MANAGE'];
 const ASSISTANT_MANAGE = ['TENANT_ASSISTANT_MANAGE'];
+const ASSISTANT_USE = ['TENANT_ASSISTANT_USE'];
 const USER_READ = ['TENANT_USER_READ', 'TENANT_USER_MANAGE'];
 const TITLE = 'SP3 Customer Studio';
 
@@ -101,6 +103,13 @@ export const routes: Routes = [
         title: `Assistant - ${TITLE}`,
         canActivate: [permissionGuard(...ASSISTANT_MANAGE)],
         loadComponent: () => import('./features/assistants/assistant-detail.page').then((m) => m.AssistantDetailPage),
+      },
+      {
+        // /chat and /chat/:id are one route, so moving between conversations keeps the page (and its list) alive
+        matcher: chatMatcher,
+        title: `Chat - ${TITLE}`,
+        canActivate: [permissionGuard(...ASSISTANT_USE)],
+        loadComponent: () => import('./features/chat/chat.page').then((m) => m.ChatPage),
       },
       {
         path: 'try-a-question',

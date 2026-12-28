@@ -1,0 +1,275 @@
+<div class="page-head">
+  <h1>Chat</h1>
+</div>
+
+<div class="sr-only" role="status" aria-live="polite">{{ liveMessage() }}</div>
+
+<div class="chat-layout">
+  <aside class="chat-side" aria-labelledby="chat-list-h">
+    <h2 id="chat-list-h">Your conversations</h2>
+    <div class="actions">
+      <button type="button" class="primary" (click)="newChat()">New conversation</button>
+    </div>
+    @switch (listPhase()) {
+      @case ('loading') {
+        <p class="muted" aria-busy="true">Loading…</p>
+      }
+      @case ('error') {
+        <p class="error-text" role="alert">Your conversations could not be loaded.</p>
+        <button type="button" (click)="reloadList()">Try again</button>
+      }
+      @default {
+        @if (conversations().length === 0) {
+          <p class="muted">You have no conversations yet. Only you can see your conversations.</p>
+        } @else {
+          <ul class="chat-list">
+            @for (c of conversations(); track c.conversationId) {
+              <li>
+                <a [routerLink]="['/chat', c.conversationId]" [attr.aria-current]="c.conversationId === activeId() ? 'page' : null">{{ c.title }}</a>
+                <span class="muted">{{ c.assistantName ?? 'Assistant' }} · {{ c.lastMessageAt | date: 'medium' }}</span>
+              </li>
+            }
+          </ul>
+          @if (hasMore()) {
+            <button type="button" (click)="showOlder()">Show older conversations</button>
+          }
+        }
+      }
+    }
+  </aside>
+
+  <section class="chat-main" aria-label="Conversation">
+    @if (view(); as b) {
+      <div class="banner" role="alert">
+        <strong>{{ b.heading }}.</strong> {{ b.message }}
+        @if (problem()?.traceId) {
+          <span class="muted">Reference: <code>{{ problem()?.traceId }}</code></span>
+        }
+        @if (b.stale && activeId()) {
+          <div class="actions"><button type="button" (click)="reloadDetail()">Reload conversation</button></div>
+        }
+      </div>
+    }
+
+    @if (activeId() === null) {
+      <h2>Ask an assistant</h2>
+      @if (assistants() === null) {
+        <p class="muted" aria-busy="true">Loading assistants…</p>
+      } @else if (assistantsFailed()) {
+        <app-state-message heading="Assistants could not be loaded" message="Reload the page to try again." />
+      } @else if (selectable().length === 0) {
+        <app-state-message
+          kind="empty"
+          heading="No assistant available"
+          message="There is no assistant you may use right now. Ask the person who manages assistants in your organisation."
+        />
+      } @else {
+        <div class="field">
+          <label for="chat-assistant">Assistant</label>
+          <select #assistantBox id="chat-assistant" (change)="onChosen(assistantBox.value)">
+            @for (a of selectable(); track a.assistantId) {
+              <option [value]="a.assistantId" [selected]="a.assistantId === chosen()">{{ a.name }}</option>
+            }
+          </select>
+        </div>
+        @for (a of selectable(); track a.assistantId) {
+          @if (a.assistantId === chosen() && a.description) {
+            <p class="muted">{{ a.description }}</p>
+          }
+        }
+        <p class="muted">
+          Answers come only from documents <strong>you</strong> may read, and always show their sources. Your question is sent to the AI
+          providers your organisation has chosen. Only you can see this conversation.
+        </p>
+        @if (sending()) {
+          <ol class="chat-thread" aria-label="Messages">
+            @if (pendingQuestion(); as q) {
+              <li class="msg" data-role="USER">
+                <h3 class="msg-who">You</h3>
+                <p class="msg-text">{{ q }}</p>
+              </li>
+            }
+            <li class="msg" data-role="ASSISTANT" aria-busy="true">
+              <p class="muted">Looking through your documents…</p>
+            </li>
+          </ol>
+        }
+      }
+    } @else {
+      @switch (detailPhase()) {
+        @case ('loading') {
+          <p class="muted" aria-busy="true">Loading the conversation…</p>
+        }
+        @case ('error') {
+          @if (detailView(); as b) {
+            <app-state-message [kind]="b.kind" [heading]="b.heading" [message]="b.message" [traceId]="detailProblem()?.traceId ?? null">
+              <button type="button" (click)="reloadDetail()">Try again</button>
+              <button type="button" (click)="newChat()">New conversation</button>
+            </app-state-message>
+          }
+        }
+        @default {
+          @if (detail(); as d) {
+            <header class="chat-head">
+              @if (renaming()) {
+                <form (submit)="saveRename(); $event.preventDefault()" novalidate>
+                  <div class="field">
+                    <label for="chat-title">Title</label>
+                    <input
+                      #titleBox
+                      id="chat-title"
+                      type="text"
+                      [attr.maxlength]="maxTitle"
+                      [value]="renameText()"
+                      (input)="renameText.set(titleBox.value)"
+                      [attr.aria-invalid]="titleError() ? 'true' : null"
+                      [attr.aria-describedby]="titleError() ? 'chat-title-err' : null"
+                    />
+                    @if (titleError(); as msg) {
+                      <p class="error-text" id="chat-title-err">{{ msg }}</p>
+                    }
+                  </div>
+                  <div class="actions">
+                    <button type="submit" class="primary" [disabled]="renameText().trim() === ''">Save title</button>
+                    <button type="button" (click)="cancelRename()">Cancel</button>
+                  </div>
+                </form>
+              } @else {
+                <h2>{{ d.title }}</h2>
+                <p class="muted">With {{ d.assistantName ?? 'an assistant' }}</p>
+                <div class="actions">
+                  <button type="button" (click)="startRename()">Rename</button>
+                  <button type="button" (click)="askDelete()">Delete</button>
+                </div>
+              }
+            </header>
+
+            <ol class="chat-thread" aria-label="Messages">
+              @for (m of d.messages; track m.messageId) {
+                <li class="msg" [attr.data-role]="m.role">
+                  <h3 class="msg-who">
+                    {{ m.role === 'USER' ? 'You' : (d.assistantName ?? 'Assistant') }}
+                    <span class="muted">{{ m.createdAt | date: 'short' }}</span>
+                  </h3>
+                  @if (m.role === 'USER') {
+                    <p class="msg-text">{{ m.content }}</p>
+                  } @else if (m.status === 'FAILED') {
+                    <div class="banner" role="note">
+                      <p>{{ errorText(m.errorCode) }}</p>
+                      @if (m.messageId === lastMessageId() && continuable()) {
+                        <button type="button" (click)="retry(m)" [disabled]="sending()">Try again</button>
+                      }
+                    </div>
+                  } @else if (m.status === 'PENDING') {
+                    <p class="muted">This answer is still being prepared.</p>
+                    <button type="button" (click)="reloadDetail()">Reload</button>
+                  } @else {
+                    <p class="msg-text">{{ m.content }}</p>
+                    @if (statusNote(m.answerStatus); as note) {
+                      <p class="warning" role="note">{{ note }}</p>
+                    }
+                    @if (m.sources.length > 0) {
+                      <section class="sources" [attr.aria-label]="'Sources of this answer'">
+                        <h4>Sources</h4>
+                        <ol>
+                          @for (s of m.sources; track s.rank) {
+                            <li>
+                              @if (s.accessible && s.documentName && canOpenDocuments()) {
+                                <a [routerLink]="['/documents', s.documentId]">{{ s.documentName }}</a>
+                              } @else {
+                                <span>{{ sourceName(s) }}</span>
+                              }<span class="muted">{{ sourceWhere(s) }}</span>
+                            </li>
+                          }
+                        </ol>
+                      </section>
+                    }
+                    <div class="feedback" role="group" aria-label="Rate this answer">
+                      <button type="button" [attr.aria-pressed]="m.feedback?.rating === 'UP'" (click)="rate(m, 'UP')">Helpful</button>
+                      <button type="button" [attr.aria-pressed]="m.feedback?.rating === 'DOWN'" (click)="rate(m, 'DOWN')">Not helpful</button>
+                    </div>
+                    @if (commentFor() === m.messageId) {
+                      <form class="comment" (submit)="saveComment(m); $event.preventDefault()" novalidate>
+                        <div class="field">
+                          <label [for]="'comment-' + m.messageId">What was wrong? (optional, only you can see this)</label>
+                          <textarea
+                            #commentBox
+                            [id]="'comment-' + m.messageId"
+                            rows="2"
+                            [attr.maxlength]="maxComment"
+                            [value]="commentText()"
+                            (input)="commentText.set(commentBox.value)"
+                          ></textarea>
+                          @if (commentError(); as msg) {
+                            <p class="error-text">{{ msg }}</p>
+                          }
+                        </div>
+                        <div class="actions">
+                          <button type="submit">Save comment</button>
+                          <button type="button" (click)="commentFor.set(null)">Skip</button>
+                        </div>
+                      </form>
+                    }
+                  }
+                </li>
+              }
+              @if (pendingQuestion(); as q) {
+                <li class="msg" data-role="USER">
+                  <h3 class="msg-who">You</h3>
+                  <p class="msg-text">{{ q }}</p>
+                </li>
+              }
+              @if (sending()) {
+                <li class="msg" data-role="ASSISTANT" aria-busy="true">
+                  <p class="muted">Looking through your documents…</p>
+                </li>
+              }
+            </ol>
+            @if (!continuable()) {
+              <p class="warning" role="note">This assistant is not available to you any more. You can read this conversation but not continue it.</p>
+            }
+          }
+        }
+      }
+    }
+
+    @if (canCompose()) {
+      <form class="composer" (submit)="send(); $event.preventDefault()" novalidate>
+        <div class="field">
+          <label for="chat-question">Your question</label>
+          <textarea
+            #questionBox
+            id="chat-question"
+            rows="3"
+            [attr.maxlength]="maxQuestion"
+            [value]="draft()"
+            (input)="onDraft(questionBox.value)"
+            (keydown)="onKeydown($event)"
+            [attr.aria-invalid]="questionError() ? 'true' : null"
+            [attr.aria-describedby]="questionError() ? 'chat-question-err' : 'chat-question-hint'"
+          ></textarea>
+          @if (questionError(); as msg) {
+            <p class="error-text" id="chat-question-err">{{ msg }}</p>
+          } @else {
+            <p class="muted" id="chat-question-hint">Press Ctrl+Enter to send.</p>
+          }
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="!canSend()">{{ sending() ? 'Waiting for the answer…' : 'Send' }}</button>
+        </div>
+      </form>
+    }
+    <div #bottom></div>
+  </section>
+</div>
+
+<dialog #confirmDialog aria-labelledby="chat-delete-title">
+  <form (submit)="confirmDelete(); $event.preventDefault()" novalidate>
+    <h2 id="chat-delete-title">Delete this conversation?</h2>
+    <p>The questions, answers and your ratings are deleted for good. This cannot be undone.</p>
+    <div class="actions">
+      <button type="submit" class="primary">Delete conversation</button>
+      <button type="button" (click)="cancelDelete()">Cancel</button>
+    </div>
+  </form>
+</dialog>

@@ -137,15 +137,15 @@ class IdentitySchemaMigrationIT {
     }
 
     @Test
-    @DisplayName("seed: five system roles and the agreed permission matrix (including the assistant permissions of EPIC-08)")
+    @DisplayName("seed: five system roles and the agreed permission matrix (including the assistant permissions of EPIC-08 and the subscription and usage permissions of EPIC-10)")
     void seededRolesAndPermissions() throws SQLException {
         try (Connection c = admin(db)) {
             assertThat(count(c, "SELECT count(*) FROM identity.roles")).isEqualTo(5);
-            assertThat(count(c, "SELECT count(*) FROM identity.permissions")).isEqualTo(18);
+            assertThat(count(c, "SELECT count(*) FROM identity.permissions")).isEqualTo(22);
             String perms = "SELECT count(*) FROM identity.role_permissions rp JOIN identity.roles r USING (role_id) WHERE r.code = '%s'";
-            assertThat(count(c, perms.formatted("PLATFORM_ADMIN"))).isEqualTo(8);
-            assertThat(count(c, perms.formatted("TENANT_OWNER"))).isEqualTo(10);
-            assertThat(count(c, perms.formatted("TENANT_ADMIN"))).isEqualTo(10);
+            assertThat(count(c, perms.formatted("PLATFORM_ADMIN"))).isEqualTo(10);
+            assertThat(count(c, perms.formatted("TENANT_OWNER"))).isEqualTo(12);
+            assertThat(count(c, perms.formatted("TENANT_ADMIN"))).isEqualTo(12);
             assertThat(count(c, perms.formatted("TENANT_MEMBER"))).isEqualTo(3);
             assertThat(count(c, perms.formatted("TENANT_REVIEWER"))).isEqualTo(3);
             assertThat(count(c, "SELECT count(*) FROM identity.permissions p WHERE p.scope = 'TENANT' AND NOT EXISTS ("

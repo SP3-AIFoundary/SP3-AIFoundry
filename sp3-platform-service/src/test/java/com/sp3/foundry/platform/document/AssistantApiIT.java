@@ -1,6 +1,7 @@
 package com.sp3.foundry.platform.document;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -619,7 +620,7 @@ class AssistantApiIT {
         assertThat(frozen).hasSize(1);
         try (Connection c = DriverManager.getConnection(DB.jdbcUrl(), DB.appRole(), DB.appPassword()); Statement st = c.createStatement()) {
             st.execute("SELECT set_config('sp3.tenant_id', '" + org.tenant() + "', false)");
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> st.execute(
+            assertThatThrownBy(() -> st.execute(
                             "UPDATE assistant.assistant_versions SET instructions = 'changed' WHERE version_id = '" + frozen.get(0) + "'"))
                     .hasMessageContaining("cannot be changed");
         }

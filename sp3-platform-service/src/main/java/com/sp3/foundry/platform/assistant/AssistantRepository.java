@@ -372,4 +372,28 @@ class AssistantRepository {
                         + "WHERE a.tenant_id = :tenant ORDER BY lower(a.name), a.assistant_id")
                 .param("tenant", tenant).param("user", user).query(ASSISTANT).list();
     }
+
+    boolean canUse(UUID tenant, UUID assistantId, UUID user) {
+        return jdbc.sql("SELECT assistant.can_use_assistant(:tenant, :assistant, :user)")
+                .param("tenant", tenant).param("assistant", assistantId).param("user", user).query(Boolean.class).single();
+    }
+
+    /** The connection details of a chat configuration, or empty when its model, provider or key can no longer be used. */
+    Optional<com.sp3.foundry.platform.aimodel.gateway.GatewayTarget> chatTarget(UUID tenant, UUID configId) {
+        return jdbc.sql("SELECT p.code, p.connect_timeout_ms, p.read_timeout_ms, p.max_retries, p.breaker_failure_rate_percent, "
+                        + "p.breaker_open_seconds, m.model_code, s.secret_resource_name "
+                        + "FROM ai_model.tenant_model_configs c "
+                        + "JOIN ai_model.model_catalog m ON m.model_id = c.model_id "
+                        + "JOIN ai_model.model_providers p ON p.provider_id = m.provider_id "
+                        + "LEFT JOIN ai_model.provider_secret_refs s ON s.provider_id = p.provider_id AND s.tenant_id IS NULL "
+                        + "WHERE c.tenant_id = :tenant AND c.config_id = :config AND c.purpose = 'CHAT' AND c.enabled "
+                        + "AND m.supports_chat AND m.status = 'ACTIVE' AND p.status = 'ACTIVE'")
+                .param("tenant", tenant).param("config", configId)
+                .query((rs, n) -> new com.sp3.foundry.platform.aimodel.gateway.GatewayTarget(
+                        new com.sp3.foundry.platform.aimodel.gateway.ProviderSettings(rs.getString(1), rs.getInt(2), rs.getInt(3),
+                                rs.getInt(4), rs.getInt(5), rs.getInt(6)),
+                        rs.getString(7), rs.getString(8)))
+                .optional()
+                .filter(t -> t.secretReference() != null);
+    }
 }

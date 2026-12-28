@@ -4,6 +4,9 @@
   <a class="brand" routerLink="/">SP3 AI Foundry <span class="brand-sub">Customer Studio</span></a>
   @if (session.user(); as u) {
     <nav aria-label="Primary">
+      @if (session.has('TENANT_ASSISTANT_USE')) {
+        <a routerLink="/chat" routerLinkActive="active">Chat</a>
+      }
       @if (session.hasAny('TENANT_KB_READ', 'TENANT_KB_MANAGE')) {
         <a routerLink="/knowledge-bases" routerLinkActive="active">Knowledge bases</a>
       }
