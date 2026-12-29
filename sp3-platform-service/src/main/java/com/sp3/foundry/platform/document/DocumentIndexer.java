@@ -13,6 +13,10 @@ import com.sp3.foundry.platform.governance.AuditEvent;
 import com.sp3.foundry.platform.governance.AuditOutcome;
 import com.sp3.foundry.platform.governance.AuditRecorder;
 import com.sp3.foundry.platform.identity.data.RlsContext;
+import com.sp3.foundry.platform.subscription.QuotaService;
+import com.sp3.foundry.platform.usage.UsageEvent;
+import com.sp3.foundry.platform.usage.UsageKind;
+import com.sp3.foundry.platform.usage.UsageRecorder;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,11 +57,16 @@ class DocumentIndexer {
     private final IndexingProperties properties;
     private final RlsContext rls;
     private final AuditRecorder audit;
+    private final QuotaService quota;
+    private final UsageRecorder usage;
     private final TransactionTemplate tx;
     private final String workerId = "indexer-" + UUID.randomUUID().toString().substring(0, 8);
 
     DocumentIndexer(IndexingRepository repository, EmbeddingModels models, ModelGateway gateway, IndexingProperties properties,
-                    RlsContext rls, AuditRecorder audit, PlatformTransactionManager transactionManager) {
+                    RlsContext rls, AuditRecorder audit, QuotaService quota, UsageRecorder usage,
+                    PlatformTransactionManager transactionManager) {
+        this.quota = quota;
+        this.usage = usage;
         this.repository = repository;
         this.models = models;
         this.gateway = gateway;
@@ -102,6 +111,13 @@ class DocumentIndexer {
             return;
         }
 
+        // the plan's embedding allowance and a suspended subscription (EPIC-10): the version fails with that code and can be indexed again later
+        Optional<String> refused = quota.admitBackground(tenant, UsageKind.EMBEDDING_INDEX);
+        if (refused.isPresent()) {
+            fail(claim, refused.get());
+            return;
+        }
+        String provider = prepared.target().gatewayTarget().settings().providerCode();
         List<float[]> vectors = new ArrayList<>(prepared.chunks().size());
         long tokens = 0;
         try {
@@ -120,6 +136,8 @@ class DocumentIndexer {
                         return;
                     }
                 }
+                usage.record(UsageEvent.success(tenant, null, null, UsageKind.EMBEDDING_INDEX, provider, prepared.target().modelCode(),
+                        result.inputTokens() > 0 ? result.inputTokens() : null, null, result.latencyMs(), null));
                 vectors.addAll(result.vectors());
                 tokens += result.inputTokens();
                 tx.executeWithoutResult(s -> {
@@ -128,6 +146,8 @@ class DocumentIndexer {
                 });
             }
         } catch (GatewayException e) {
+            usage.record(UsageEvent.failure(tenant, null, null, UsageKind.EMBEDDING_INDEX, provider, prepared.target().modelCode(), e.code().name(),
+                    null, null));
             handleGatewayFailure(claim, e.code());
             return;
         } catch (RuntimeException e) {

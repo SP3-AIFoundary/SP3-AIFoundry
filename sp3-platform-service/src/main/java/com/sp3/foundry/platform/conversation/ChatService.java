@@ -25,6 +25,10 @@ import com.sp3.foundry.platform.retrieval.RetrievalDtos.EvidenceChunk;
 import com.sp3.foundry.platform.retrieval.RetrievalDtos.SearchResponse;
 import com.sp3.foundry.platform.retrieval.RetrievalProperties;
 import com.sp3.foundry.platform.retrieval.RetrievalService;
+import com.sp3.foundry.platform.subscription.QuotaService;
+import com.sp3.foundry.platform.usage.UsageEvent;
+import com.sp3.foundry.platform.usage.UsageKind;
+import com.sp3.foundry.platform.usage.UsageRecorder;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -69,11 +73,15 @@ public class ChatService {
     private final ConversationProperties properties;
     private final RlsContext rls;
     private final AuditRecorder audit;
+    private final QuotaService quota;
+    private final UsageRecorder usage;
     private final TransactionTemplate tx;
 
     ChatService(ConversationRepository repository, AssistantRuntime assistants, RetrievalService retrieval,
                 RetrievalProperties retrievalProperties, ModelGateway gateway, ConversationProperties properties, RlsContext rls,
-                AuditRecorder audit, PlatformTransactionManager transactionManager) {
+                AuditRecorder audit, QuotaService quota, UsageRecorder usage, PlatformTransactionManager transactionManager) {
+        this.quota = quota;
+        this.usage = usage;
         this.repository = repository;
         this.assistants = assistants;
         this.retrieval = retrieval;
@@ -98,6 +106,8 @@ public class ChatService {
 
     public ChatResponse ask(UUID user, UUID tenant, UUID assistantId, UUID conversationId, String rawQuestion) {
         String question = checkQuestion(rawQuestion);
+        // the plan's limits (suspension, monthly tokens, requests a minute) before anything is saved or any model is called (EPIC-10)
+        quota.admit(tenant, user, assistantId, UsageKind.CHAT);
         Plan plan = tx.execute(s -> {
             rls.apply(tenant, user, false);
             requireOpen(tenant);
@@ -127,6 +137,7 @@ public class ChatService {
     // ---- retry ---------------------------------------------------------------------------------------------------------
 
     public ChatResponse retry(UUID user, UUID tenant, UUID conversationId, UUID messageId) {
+        quota.admit(tenant, user, null, UsageKind.CHAT);
         Plan plan = tx.execute(s -> {
             rls.apply(tenant, user, false);
             requireOpen(tenant);
@@ -165,6 +176,8 @@ public class ChatService {
             return failed(user, tenant, plan, e.code);
         } catch (GatewayException e) {
             log.warn("Chat: the chat model call failed: gateway error {}", e.code());
+            usage.record(UsageEvent.failure(tenant, user, plan.live().assistantId(), UsageKind.CHAT, plan.live().chatTarget().settings().providerCode(),
+                    plan.live().chatTarget().modelCode(), e.code().name(), null, TraceContext.current()));
             return failed(user, tenant, plan, switch (e.code()) {
                 case AUTH_FAILED, SECRET_UNAVAILABLE, NO_ADAPTER -> "MODEL_NOT_CONFIGURED";
                 default -> "MODEL_UNAVAILABLE";
@@ -182,7 +195,7 @@ public class ChatService {
     private Done answer(UUID user, UUID tenant, Plan plan) {
         LiveAssistant live = plan.live();
         int limit = Math.min(live.retrievalLimit(), retrievalProperties.maxLimit());
-        SearchResponse found = retrieval.retrieve(user, tenant, live.knowledgeBaseIds(), plan.question(), limit);
+        SearchResponse found = retrieval.retrieve(user, tenant, live.knowledgeBaseIds(), plan.question(), limit, live.assistantId(), false);
         boolean enough = !found.results().isEmpty() && found.sufficient()
                 && (live.minSimilarity() == null || (found.bestScore() != null && found.bestScore() >= live.minSimilarity()));
         if (!enough) {
@@ -194,6 +207,10 @@ public class ChatService {
                 properties.passageChars(), properties.historyChars(), UUID.randomUUID().toString().replace("-", ""));
         ChatResult result = gateway.chat(live.chatTarget(),
                 new ChatRequest(messages, live.maxOutputTokens() == null ? 1024 : live.maxOutputTokens(), live.temperature()));
+        // what the call used is recorded at once, even if the reply turns out to be unusable: the tokens were spent (EPIC-10)
+        usage.record(UsageEvent.success(tenant, user, live.assistantId(), UsageKind.CHAT, result.providerCode(), result.modelCode(),
+                result.usage() == null ? null : result.usage().inputTokens(), result.usage() == null ? null : result.usage().outputTokens(),
+                result.latencyMs(), TraceContext.current()));
         Reply reply = ChatPrompt.parse(result.content()).orElseThrow(() -> new AnswerFailure("MODEL_RESPONSE_INVALID"));
         return new Done(ChatPrompt.decide(reply, passages.size(), live.abstainMessage()), found.results(), result);
     }

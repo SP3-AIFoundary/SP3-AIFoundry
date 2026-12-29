@@ -1,0 +1,107 @@
+<div class="page-head">
+  <h1>Plans</h1>
+  @if (editing() === null) {
+    <button type="button" class="primary" (click)="openNew()">New plan</button>
+  }
+</div>
+<p class="hint">
+  A plan is a set of limits. A tenant with no plan of its own uses the internal DEFAULT plan. A limit left empty means no limit from the plan.
+  Each tenant's use is checked against these numbers when it uploads, invites people, creates things and asks questions.
+</p>
+
+<div role="status" aria-live="polite">
+  @if (success(); as s) {
+    <div class="notice" data-kind="success"><span>{{ s }}</span></div>
+  }
+</div>
+@if (banner(); as b) {
+  <div class="banner" role="alert" tabindex="-1">
+    <strong>{{ b.heading }}.</strong> {{ b.message }}
+    @if (b.traceId) {
+      <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+    }
+  </div>
+}
+
+@if (editing(); as target) {
+  <section class="card" aria-labelledby="plan-form-h">
+    <h2 id="plan-form-h">{{ target === 'new' ? 'New plan' : 'Edit plan' }}</h2>
+    <form (submit)="$event.preventDefault(); save()" novalidate>
+      @if (target === 'new') {
+        <div class="field">
+          <label for="plan-code">Code</label>
+          <input id="plan-code" autocomplete="off" maxlength="30" [value]="formCode()" (input)="formCode.set($any($event.target).value)"
+            [attr.aria-invalid]="codeError() ? 'true' : null" [attr.aria-describedby]="codeError() ? 'plan-code-err' : 'plan-code-hint'" />
+          <p class="hint" id="plan-code-hint">Capital letters, digits and underscores, for example TEAM. It cannot be changed later.</p>
+          @if (codeError(); as msg) {
+            <p class="error-text" id="plan-code-err">{{ msg }}</p>
+          }
+        </div>
+      }
+      <div class="field">
+        <label for="plan-name">Name</label>
+        <input id="plan-name" autocomplete="off" maxlength="100" [value]="formName()" (input)="formName.set($any($event.target).value)"
+          [attr.aria-invalid]="nameError() ? 'true' : null" [attr.aria-describedby]="nameError() ? 'plan-name-err' : null" />
+        @if (nameError(); as msg) {
+          <p class="error-text" id="plan-name-err">{{ msg }}</p>
+        }
+      </div>
+      <div class="field">
+        <label for="plan-desc">Description <span class="muted">(optional)</span></label>
+        <textarea id="plan-desc" rows="2" maxlength="1000" [value]="formDescription()" (input)="formDescription.set($any($event.target).value)"></textarea>
+      </div>
+      <app-limits-editor idPrefix="plan" legend="Limits (empty = no limit)" blankMeans="No limit" [errors]="limitErrors()" [(value)]="formLimits" />
+      <div class="actions">
+        <button type="button" (click)="cancel()">Cancel</button>
+        <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save plan' }}</button>
+      </div>
+    </form>
+  </section>
+}
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading plans"><div class="skeleton"></div><div class="skeleton"></div></div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @for (p of plans(); track p.id) {
+      <section class="card" [attr.aria-labelledby]="'plan-h-' + p.id">
+        <h2 [id]="'plan-h-' + p.id">
+          {{ p.name }} <code>{{ p.code }}</code>
+          <span class="badge" [attr.data-status]="p.status">{{ p.status === 'ACTIVE' ? 'Active' : 'Retired' }}</span>
+        </h2>
+        @if (p.description) {
+          <p>{{ p.description }}</p>
+        }
+        <dl class="details">
+          @for (d of defs; track d.key) {
+            <dt>{{ d.label }}</dt>
+            <dd>{{ describeLimit(d.key, p.limits) }}</dd>
+          }
+          <dt>Token allowance used up</dt>
+          <dd>{{ overageText(p.limits) }}</dd>
+          <dt>Tenants on this plan</dt>
+          <dd>{{ p.subscribers }}</dd>
+          <dt>Last changed</dt>
+          <dd><time [attr.datetime]="p.updatedAt">{{ p.updatedAt | date: 'medium' }}</time></dd>
+        </dl>
+        <div class="actions">
+          <button type="button" (click)="openEdit(p)">Edit</button>
+          @if (p.status === 'ACTIVE' && p.code !== 'DEFAULT') {
+            <button type="button" class="danger" [disabled]="busy()" (click)="setStatus(p, 'RETIRED')">Retire</button>
+          }
+          @if (p.status === 'RETIRED') {
+            <button type="button" [disabled]="busy()" (click)="setStatus(p, 'ACTIVE')">Make active again</button>
+          }
+        </div>
+      </section>
+    }
+  }
+}

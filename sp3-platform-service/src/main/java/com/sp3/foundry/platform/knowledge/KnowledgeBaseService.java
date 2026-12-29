@@ -8,6 +8,7 @@ import com.sp3.foundry.platform.governance.AuditEvent;
 import com.sp3.foundry.platform.governance.AuditOutcome;
 import com.sp3.foundry.platform.governance.AuditRecorder;
 import com.sp3.foundry.platform.identity.data.RlsContext;
+import com.sp3.foundry.platform.subscription.QuotaService;
 import com.sp3.foundry.platform.knowledge.KnowledgeBaseRepository.Row;
 import com.sp3.foundry.platform.knowledge.KnowledgeDtos.CreateKnowledgeBaseRequest;
 import com.sp3.foundry.platform.knowledge.KnowledgeDtos.EmbeddingModelInfo;
@@ -46,11 +47,13 @@ public class KnowledgeBaseService {
     private final EmbeddingModels embeddingModels;
     private final RlsContext rls;
     private final AuditRecorder audit;
+    private final QuotaService quota;
     private final TransactionTemplate tx;
     private final TransactionTemplate readTx;
 
     public KnowledgeBaseService(KnowledgeBaseRepository repository, EmbeddingModels embeddingModels, RlsContext rls,
-                                AuditRecorder audit, PlatformTransactionManager transactionManager) {
+                                AuditRecorder audit, QuotaService quota, PlatformTransactionManager transactionManager) {
+        this.quota = quota;
         this.repository = repository;
         this.embeddingModels = embeddingModels;
         this.rls = rls;
@@ -95,6 +98,7 @@ public class KnowledgeBaseService {
             return tx.execute(s -> {
                 rls.apply(tenant, caller, false);
                 requireWritable(tenant);
+                quota.requireKnowledgeBaseSlot(tenant);
                 UUID id = repository.insert(tenant, name, description, caller);
                 record(tenant, caller, "KB_CREATED", id, Map.of());
                 return toResponse(repository.find(tenant, id).orElseThrow());
@@ -160,6 +164,7 @@ public class KnowledgeBaseService {
             if (!ARCHIVED.equals(current.status())) {
                 throw ApiException.conflict("KB_NOT_ARCHIVED", "This knowledge base is not archived.");
             }
+            quota.requireKnowledgeBaseSlot(tenant);
             repository.restore(tenant, id, caller);
             record(tenant, caller, "KB_RESTORED", id, Map.of());
             return toResponse(repository.find(tenant, id).orElseThrow());

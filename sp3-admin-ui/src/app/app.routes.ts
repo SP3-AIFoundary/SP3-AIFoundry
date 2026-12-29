@@ -4,6 +4,8 @@ import { authGuard, guestGuard, permissionGuard, signedInGuard } from './core/au
 const TENANT_READ = ['PLATFORM_TENANT_READ', 'PLATFORM_TENANT_MANAGE'];
 const PLATFORM_USERS = ['PLATFORM_USER_READ', 'PLATFORM_USER_MANAGE'];
 const PLATFORM_MODELS = ['PLATFORM_MODEL_READ', 'PLATFORM_MODEL_MANAGE'];
+const PLATFORM_PLANS = ['PLATFORM_PLAN_MANAGE'];
+const PLATFORM_USAGE = ['PLATFORM_USAGE_READ'];
 
 export const routes: Routes = [
   // ---- public pages ----
@@ -74,6 +76,18 @@ export const routes: Routes = [
         title: 'Model catalogue - SP3 Platform Admin',
         canActivate: [permissionGuard(...PLATFORM_MODELS)],
         loadComponent: () => import('./features/models/model-catalogue.page').then((m) => m.ModelCataloguePage),
+      },
+      {
+        path: 'plans',
+        title: 'Plans - SP3 Platform Admin',
+        canActivate: [permissionGuard(...PLATFORM_PLANS)],
+        loadComponent: () => import('./features/subscription/plans.page').then((m) => m.PlansPage),
+      },
+      {
+        path: 'usage',
+        title: 'Usage - SP3 Platform Admin',
+        canActivate: [permissionGuard(...PLATFORM_USAGE)],
+        loadComponent: () => import('./features/subscription/platform-usage.page').then((m) => m.PlatformUsagePage),
       },
     ],
   },

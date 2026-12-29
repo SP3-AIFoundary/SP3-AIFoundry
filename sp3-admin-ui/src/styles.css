@@ -174,3 +174,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 @media (prefers-color-scheme: dark) {
   .badge[data-status='INVITED'] { color: #ffd479; }
 }
+
+.badge[data-status='TRIAL'] { color: #7a5b00; background: var(--warning-bg); }
+.badge[data-status='RETIRED'] { color: var(--muted); background: var(--bg); }
+fieldset.limits { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1rem; margin: 0 0 1rem; }
+fieldset.limits legend { font-weight: 600; padding: 0 0.4rem; }

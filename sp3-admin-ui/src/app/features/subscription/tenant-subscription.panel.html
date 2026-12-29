@@ -1,0 +1,96 @@
+@if (canRead()) {
+<section class="card" aria-labelledby="ts-h">
+  <h2 id="ts-h">Plan and limits</h2>
+  <p class="hint">The plan sets what this tenant may use. Overrides change single limits for this tenant only.</p>
+
+  <div role="status" aria-live="polite">
+    @if (success(); as s) {
+      <div class="notice" data-kind="success"><span>{{ s }}</span></div>
+    }
+  </div>
+  @if (banner(); as b) {
+    <div class="banner" role="alert" tabindex="-1">
+      <strong>{{ b.heading }}.</strong> {{ b.message }}
+      @if (b.traceId) {
+        <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+      }
+    </div>
+  }
+
+  @switch (phase()) {
+    @case ('loading') {
+      <div aria-busy="true" aria-label="Loading plan and limits"><div class="skeleton"></div></div>
+    }
+    @case ('error') {
+      @if (view(); as v) {
+        <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+          <button type="button" class="primary" (click)="load()">Try again</button>
+        </app-state-message>
+      }
+    }
+    @case ('ready') {
+      @if (sub(); as s) {
+        @if (!editing()) {
+          <dl class="details">
+            <dt>Plan</dt>
+            <dd>
+              {{ s.planName }} <code>{{ s.planCode }}</code>
+              @if (s.fallback) {
+                <span class="muted"> - no plan assigned yet; the tenant uses the DEFAULT plan</span>
+              }
+            </dd>
+            <dt>Status</dt>
+            <dd>
+              <span class="badge" [attr.data-status]="s.status">{{ statusLabel[s.status] }}</span>
+              <span class="muted"> {{ statusHelp[s.status] }}</span>
+            </dd>
+            @if (s.startAt) {
+              <dt>Since</dt>
+              <dd><time [attr.datetime]="s.startAt">{{ s.startAt | date: 'medium' }}</time></dd>
+            }
+            @for (d of defs; track d.key) {
+              <dt>{{ d.label }}</dt>
+              <dd>
+                {{ describeLimit(d.key, s.effectiveLimits) }}
+                @if (overriddenKeys(s.limitOverrides).includes(d.key)) {
+                  <span class="muted"> (override; the plan says {{ describeLimit(d.key, s.planLimits) }})</span>
+                }
+              </dd>
+            }
+            <dt>Token allowance used up</dt>
+            <dd>{{ overageText(s.effectiveLimits) }}</dd>
+          </dl>
+          @if (canChange()) {
+            <div class="actions"><button type="button" (click)="edit()">{{ s.fallback ? 'Assign a plan' : 'Change plan or limits' }}</button></div>
+          }
+        } @else {
+          <form (submit)="$event.preventDefault(); save()" novalidate aria-label="Change the plan and limits of this tenant">
+            <div class="field">
+              <label for="ts-plan">Plan</label>
+              <select id="ts-plan" [value]="formPlan()" (change)="setPlan($any($event.target).value)">
+                @for (p of choices(); track p.id) {
+                  <option [value]="p.id" [selected]="p.id === formPlan()">{{ p.name }} ({{ p.code }})</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label for="ts-status">Status</label>
+              <select id="ts-status" [value]="formStatus()" (change)="setStatus($any($event.target).value)">
+                @for (st of statuses; track st) {
+                  <option [value]="st" [selected]="st === formStatus()">{{ statusLabel[st] }}</option>
+                }
+              </select>
+              <p class="hint">{{ statusHelp[formStatus()] }}</p>
+            </div>
+            <app-limits-editor idPrefix="ts" legend="Limit overrides for this tenant (empty = as the plan)" blankMeans="As the plan" [errors]="overrideErrors()" [(value)]="formOverrides" />
+            <div class="actions">
+              <button type="button" (click)="cancel()">Cancel</button>
+              <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save' }}</button>
+            </div>
+          </form>
+        }
+      }
+    }
+  }
+</section>
+}

@@ -99,7 +99,7 @@ public class AssistantPlaygroundService {
             return new Target(assistant, version, kbs);
         });
         // no transaction is open while the question is embedded
-        SearchResponse found = retrieval.retrieve(caller, tenant, target.knowledgeBases(), request.query(), target.version().retrievalLimit());
+        SearchResponse found = retrieval.retrieve(caller, tenant, target.knowledgeBases(), request.query(), target.version().retrievalLimit(), id, true);
         Double minimum = target.version().minSimilarity() == null ? null : target.version().minSimilarity().doubleValue();
         boolean sufficient = found.sufficient() && (minimum == null || (found.bestScore() != null && found.bestScore() >= minimum));
         tx.executeWithoutResult(s -> {

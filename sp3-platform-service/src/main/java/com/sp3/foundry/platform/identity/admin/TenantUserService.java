@@ -15,6 +15,7 @@ import com.sp3.foundry.platform.identity.data.MembershipRepository.MemberRow;
 import com.sp3.foundry.platform.identity.data.RefreshTokenRepository;
 import com.sp3.foundry.platform.identity.data.InvitationRepository;
 import com.sp3.foundry.platform.identity.data.RlsContext;
+import com.sp3.foundry.platform.subscription.QuotaService;
 import com.sp3.foundry.platform.identity.data.UserRepository;
 import com.sp3.foundry.platform.identity.data.UserRow;
 import com.sp3.foundry.platform.identity.invitation.InvitationService;
@@ -60,13 +61,15 @@ public class TenantUserService {
     private final RlsContext rls;
     private final AuditRecorder audit;
     private final Clock clock;
+    private final QuotaService quota;
     private final TransactionTemplate tx;
     private final TransactionTemplate readTx;
 
     public TenantUserService(MembershipRepository members, UserRepository users, AccessRepository access,
                              InvitationRepository invitationRows, RefreshTokenRepository refreshTokens,
-                             InvitationService invitations, RlsContext rls, AuditRecorder audit, Clock clock,
+                             InvitationService invitations, RlsContext rls, AuditRecorder audit, Clock clock, QuotaService quota,
                              PlatformTransactionManager transactionManager) {
+        this.quota = quota;
         this.members = members;
         this.users = users;
         this.access = access;
@@ -122,6 +125,7 @@ public class TenantUserService {
                 if (users.findByEmail(normalised).isPresent()) {
                     throw userExists();
                 }
+                quota.requireUserSeat(tenantId);
                 UUID userId = users.insertInvited(normalised, name, "TENANT", callerId);
                 members.insertMembership(tenantId, userId, "INVITED");
                 members.addRoles(tenantId, userId, roles, callerId);
@@ -151,6 +155,7 @@ public class TenantUserService {
                         "A new invitation can only be sent to a user who has not accepted the first one.");
             }
             if ("DEACTIVATED".equals(target.status())) {
+                quota.requireUserSeat(tenantId);
                 members.setMembershipStatus(tenantId, userId, "INVITED");
             }
             Issued issued = invitations.issue(userId, tenantId, callerId);
@@ -233,6 +238,7 @@ public class TenantUserService {
                     throw ApiException.conflict("USER_NOT_ACCEPTED",
                             "This user has not accepted an invitation yet. Send a new invitation instead.");
                 }
+                quota.requireUserSeat(tenantId);
                 members.setMembershipStatus(tenantId, userId, "ACTIVE");
                 audit.record(new AuditEvent(tenantId, callerId, "USER_REACTIVATED", "USER", userId.toString(),
                         AuditOutcome.SUCCESS, Map.of()));

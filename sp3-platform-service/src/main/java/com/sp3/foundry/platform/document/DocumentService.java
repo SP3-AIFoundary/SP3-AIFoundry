@@ -13,6 +13,8 @@ import com.sp3.foundry.platform.governance.AuditEvent;
 import com.sp3.foundry.platform.governance.AuditOutcome;
 import com.sp3.foundry.platform.governance.AuditRecorder;
 import com.sp3.foundry.platform.identity.data.RlsContext;
+import com.sp3.foundry.platform.subscription.LimitKey;
+import com.sp3.foundry.platform.subscription.QuotaService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -55,11 +57,13 @@ public class DocumentService {
     private final DocumentProperties properties;
     private final RlsContext rls;
     private final AuditRecorder audit;
+    private final QuotaService quota;
     private final TransactionTemplate tx;
     private final TransactionTemplate readTx;
 
     DocumentService(DocumentRepository repository, DocumentStorage storage, MalwareScanner scanner, DocumentProperties properties,
-                    RlsContext rls, AuditRecorder audit, PlatformTransactionManager transactionManager) {
+                    RlsContext rls, AuditRecorder audit, QuotaService quota, PlatformTransactionManager transactionManager) {
+        this.quota = quota;
         this.repository = repository;
         this.storage = storage;
         this.scanner = scanner;
@@ -314,13 +318,14 @@ public class DocumentService {
                 stored.object().sizeBytes(), stored.object().sha256(), stored.object().objectKey(), stored.scan().name(), caller);
     }
 
+    /** The plan's limits (FR-DOC-002) and a suspended subscription (U-10), inside the upload transaction. */
     private void checkQuota(UUID tenant, long newBytes, boolean newDocument) {
-        if (newDocument && repository.documentCount(tenant) >= properties.maxDocumentsPerTenant()) {
-            throw ApiException.conflict("DOCUMENT_QUOTA_EXCEEDED", "The limit of " + properties.maxDocumentsPerTenant() + " documents for this tenant is reached.");
+        quota.requireNotSuspended(tenant);
+        if (newDocument) {
+            quota.requireWithin(tenant, LimitKey.MAX_DOCUMENTS, repository.documentCount(tenant), 1, "DOCUMENT_QUOTA_EXCEEDED", null);
         }
-        if (repository.storedBytes(tenant) + newBytes > properties.maxBytesPerTenant()) {
-            throw ApiException.conflict("DOCUMENT_QUOTA_EXCEEDED", "The storage limit for this tenant is reached.");
-        }
+        quota.requireWithin(tenant, LimitKey.MAX_STORAGE_BYTES, repository.storedBytes(tenant), newBytes, "DOCUMENT_QUOTA_EXCEEDED",
+                "The storage limit for this tenant is reached.");
     }
 
     private void checkNameAndContent(UUID tenant, UUID kb, String fileName, String checksum) {

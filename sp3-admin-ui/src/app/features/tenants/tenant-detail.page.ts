@@ -25,6 +25,7 @@ import { StateMessage } from '../../shared/state-message';
 import { StatusBadge } from '../../shared/status-badge';
 import { TenantUsersPanel } from '../identity/tenant-users.panel';
 import { TenantModelsPanel } from '../models/tenant-models.panel';
+import { TenantSubscriptionPanel } from '../subscription/tenant-subscription.panel';
 import { Tenant, TenantStatus, UpdateTenantBody } from './tenant.models';
 import { STATUS_LABEL, reasonRequired, transitionDescription, transitionLabel } from './tenant.status';
 import { TenantApi } from './tenant.api';
@@ -50,7 +51,7 @@ function toBanner(problem: ApiProblem): Banner {
 @Component({
   selector: 'app-tenant-detail-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, StateMessage, StatusBadge, TenantModelsPanel, TenantUsersPanel],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, StateMessage, StatusBadge, TenantModelsPanel, TenantSubscriptionPanel, TenantUsersPanel],
   templateUrl: './tenant-detail.page.html',
 })
 export class TenantDetailPage {

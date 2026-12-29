@@ -14,6 +14,11 @@ import com.sp3.foundry.platform.governance.AuditEvent;
 import com.sp3.foundry.platform.governance.AuditOutcome;
 import com.sp3.foundry.platform.governance.AuditRecorder;
 import com.sp3.foundry.platform.identity.data.RlsContext;
+import com.sp3.foundry.platform.subscription.QuotaService;
+import com.sp3.foundry.platform.usage.UsageEvent;
+import com.sp3.foundry.platform.usage.UsageKind;
+import com.sp3.foundry.platform.usage.UsageRecorder;
+import com.sp3.foundry.platform.common.web.TraceContext;
 import com.sp3.foundry.platform.retrieval.RetrievalDtos.EvidenceChunk;
 import com.sp3.foundry.platform.retrieval.RetrievalDtos.SearchResponse;
 import com.sp3.foundry.platform.retrieval.RetrievalDtos.Source;
@@ -58,10 +63,15 @@ public class RetrievalService {
     private final RetrievalProperties properties;
     private final RlsContext rls;
     private final AuditRecorder audit;
+    private final QuotaService quota;
+    private final UsageRecorder usage;
     private final TransactionTemplate tx;
 
     RetrievalService(RetrievalRepository repository, EmbeddingModels models, ModelGateway gateway, ChunkSearchRepository search,
-                     RetrievalProperties properties, RlsContext rls, AuditRecorder audit, PlatformTransactionManager transactionManager) {
+                     RetrievalProperties properties, RlsContext rls, AuditRecorder audit, QuotaService quota, UsageRecorder usage,
+                     PlatformTransactionManager transactionManager) {
+        this.quota = quota;
+        this.usage = usage;
         this.repository = repository;
         this.models = models;
         this.gateway = gateway;
@@ -75,13 +85,26 @@ public class RetrievalService {
     /** A validated request. */
     record Checked(List<UUID> knowledgeBases, String query, int limit) {}
 
+    /** A question from the retrieval API: counted against the plan's limits like any model request (EPIC-10). */
     public SearchResponse retrieve(UUID caller, UUID tenant, List<UUID> knowledgeBaseIds, String query, Integer limit) {
+        return retrieve(caller, tenant, knowledgeBaseIds, query, limit, null, true);
+    }
+
+    /**
+     * {@code admit = false} is for the chat, which has already been admitted as one request (so one question counts once against the
+     * rate limit). {@code assistantId} only labels the usage record.
+     */
+    public SearchResponse retrieve(UUID caller, UUID tenant, List<UUID> knowledgeBaseIds, String query, Integer limit, UUID assistantId,
+                                   boolean admit) {
         Checked request = check(knowledgeBaseIds, query, limit);
+        if (admit) {
+            quota.admit(tenant, caller, assistantId, UsageKind.EMBEDDING_QUERY);
+        }
         EmbeddingTarget target = tx.execute(s -> {
             rls.apply(tenant, caller, false);
             return resolveModel(tenant, request.knowledgeBases());
         });
-        float[] vector = embedQuestion(target, request.query());
+        float[] vector = embedQuestion(target, request.query(), tenant, caller, assistantId);
         return tx.execute(s -> {
             rls.apply(tenant, caller, false);
             List<ScoredChunk> hits = search.nearest(tenant, caller, request.knowledgeBases(), vector, request.limit(), target.modelCode());
@@ -161,10 +184,13 @@ public class RetrievalService {
         return target;
     }
 
-    private float[] embedQuestion(EmbeddingTarget target, String question) {
+    private float[] embedQuestion(EmbeddingTarget target, String question, UUID tenant, UUID caller, UUID assistantId) {
+        String provider = target.gatewayTarget().settings().providerCode();
         try {
             EmbeddingResult result = gateway.embed(target.gatewayTarget(),
                     new EmbeddingRequest(List.of(question), EmbeddingRequest.InputType.QUERY));
+            usage.record(UsageEvent.success(tenant, caller, assistantId, UsageKind.EMBEDDING_QUERY, provider, target.modelCode(),
+                    result.inputTokens() > 0 ? result.inputTokens() : null, null, result.latencyMs(), TraceContext.current()));
             if (result.vectors().size() != 1 || result.vectors().get(0).length != EmbeddingModels.SUPPORTED_DIMENSIONS) {
                 log.warn("Retrieval: the embedding model returned an unexpected result shape");
                 throw unavailable();
@@ -172,6 +198,8 @@ public class RetrievalService {
             return result.vectors().get(0);
         } catch (GatewayException e) {
             log.warn("Retrieval: embedding the question failed: gateway error {}", e.code());
+            usage.record(UsageEvent.failure(tenant, caller, assistantId, UsageKind.EMBEDDING_QUERY, provider, target.modelCode(), e.code().name(),
+                    null, TraceContext.current()));
             switch (e.code()) {
                 case AUTH_FAILED, SECRET_UNAVAILABLE, NO_ADAPTER -> throw notConfigured();
                 default -> throw unavailable();

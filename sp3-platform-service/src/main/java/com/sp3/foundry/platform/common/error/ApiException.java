@@ -10,6 +10,7 @@ public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final List<FieldIssue> details;
+    private Integer retryAfterSeconds;
 
     private ApiException(HttpStatus status, String code, String message, List<FieldIssue> details) {
         super(message);
@@ -28,6 +29,11 @@ public class ApiException extends RuntimeException {
 
     public List<FieldIssue> details() {
         return details;
+    }
+
+    /** Seconds after which the same request may work again (sent as Retry-After), or null. */
+    public Integer retryAfterSeconds() {
+        return retryAfterSeconds;
     }
 
     public static ApiException badRequest(String code, String message, List<FieldIssue> details) {
@@ -68,5 +74,12 @@ public class ApiException extends RuntimeException {
 
     public static ApiException preconditionRequired(String code, String message) {
         return new ApiException(HttpStatus.PRECONDITION_REQUIRED, code, message, null);
+    }
+
+    /** 429: a rate limit was reached. {@code retryAfterSeconds} becomes the Retry-After header. */
+    public static ApiException tooManyRequests(String code, String message, int retryAfterSeconds) {
+        ApiException e = new ApiException(HttpStatus.TOO_MANY_REQUESTS, code, message, null);
+        e.retryAfterSeconds = Math.max(1, retryAfterSeconds);
+        return e;
     }
 }

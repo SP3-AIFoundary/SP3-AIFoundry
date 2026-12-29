@@ -21,6 +21,8 @@ import com.sp3.foundry.platform.governance.AuditEvent;
 import com.sp3.foundry.platform.governance.AuditOutcome;
 import com.sp3.foundry.platform.governance.AuditRecorder;
 import com.sp3.foundry.platform.identity.data.RlsContext;
+import com.sp3.foundry.platform.subscription.LimitKey;
+import com.sp3.foundry.platform.subscription.QuotaService;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -59,11 +61,13 @@ public class AssistantService {
     private final AssistantProperties properties;
     private final RlsContext rls;
     private final AuditRecorder audit;
+    private final QuotaService quota;
     private final TransactionTemplate tx;
     private final TransactionTemplate readTx;
 
     AssistantService(AssistantRepository repository, AssistantProperties properties, RlsContext rls, AuditRecorder audit,
-                     PlatformTransactionManager transactionManager) {
+                     QuotaService quota, PlatformTransactionManager transactionManager) {
+        this.quota = quota;
         this.repository = repository;
         this.properties = properties;
         this.rls = rls;
@@ -136,10 +140,8 @@ public class AssistantService {
             return tx.execute(s -> {
                 rls.apply(tenant, caller, false);
                 requireWritable(tenant);
-                if (repository.countOpen(tenant) >= properties.maxPerTenant()) {
-                    throw ApiException.conflict("ASSISTANT_LIMIT_REACHED",
-                            "Your tenant already has the most assistants it may have (" + properties.maxPerTenant() + "). Archive one first.");
-                }
+                quota.requireWithin(tenant, LimitKey.MAX_ASSISTANTS, repository.countOpen(tenant), 1, "ASSISTANT_LIMIT_REACHED",
+                        "Your tenant already has the most assistants its plan allows. Archive one first or ask for a larger plan.");
                 UUID id = repository.insert(tenant, basics.name(), basics.description(), caller);
                 repository.insertEmptyDraft(tenant, id, 1, caller);
                 record(tenant, caller, "ASSISTANT_CREATED", id, Map.of());
@@ -250,6 +252,8 @@ public class AssistantService {
             if (!"ARCHIVED".equals(current.status())) {
                 throw ApiException.conflict("ASSISTANT_NOT_ARCHIVED", "This assistant is not archived.");
             }
+            quota.requireWithin(tenant, LimitKey.MAX_ASSISTANTS, repository.countOpen(tenant), 1, "ASSISTANT_LIMIT_REACHED",
+                    "Your tenant already has the most assistants its plan allows. Archive one first or ask for a larger plan.");
             repository.restore(tenant, id, current.statusBeforeArchive(), caller);
             record(tenant, caller, "ASSISTANT_RESTORED", id, Map.of("status", current.statusBeforeArchive()));
             return detail(tenant, repository.find(tenant, id).orElseThrow());

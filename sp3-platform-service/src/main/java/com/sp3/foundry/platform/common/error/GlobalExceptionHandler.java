@@ -39,6 +39,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ApiError> handleApi(ApiException ex) {
+        if (ex.retryAfterSeconds() != null) {
+            return ResponseEntity.status(ex.status()).header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.retryAfterSeconds()))
+                    .body(new ApiError(ex.code(), ex.getMessage(), TraceContext.current(), ex.details()));
+        }
         return build(ex.status(), ex.code(), ex.getMessage(), ex.details());
     }
 

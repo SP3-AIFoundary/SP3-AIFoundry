@@ -1,0 +1,98 @@
+<div class="page-head"><h1>Usage</h1></div>
+<p class="hint">
+  Model requests and tokens across all tenants. Costs are estimates from the prices in the model catalogue at the time of each request,
+  per currency, and are not invoices. A request that no price could be found for is counted but has no cost.
+</p>
+
+<form class="filters card" (submit)="$event.preventDefault(); load()" aria-label="Choose the period">
+  <div class="field">
+    <label for="u-from">From</label>
+    <input id="u-from" type="date" [value]="from()" (input)="from.set($any($event.target).value)" />
+  </div>
+  <div class="field">
+    <label for="u-to">To</label>
+    <input id="u-to" type="date" [value]="to()" (input)="to.set($any($event.target).value)" />
+  </div>
+  <div class="field">
+    <label for="u-by">Split by</label>
+    <select id="u-by" [value]="by()" (change)="setBy($any($event.target).value)">
+      @for (d of dimensions; track d) {
+        <option [value]="d" [selected]="d === by()">{{ breakdownLabel[d] }}</option>
+      }
+    </select>
+  </div>
+  <button type="submit" class="primary">Show</button>
+</form>
+<p class="hint">Without dates the report covers this month so far.</p>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading usage"><div class="skeleton"></div><div class="skeleton"></div></div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (summary(); as s) {
+      <section class="card" aria-labelledby="u-sum-h">
+        <h2 id="u-sum-h">Total, {{ s.from }} to {{ s.to }}</h2>
+        <dl class="details">
+          <dt>Requests that reached a model</dt>
+          <dd>{{ number(s.totals.requests) }}</dd>
+          <dt>Failed requests</dt>
+          <dd>{{ number(s.totals.failures) }}</dd>
+          <dt>Refused by a limit</dt>
+          <dd>{{ number(s.totals.rejections) }}</dd>
+          <dt>Input tokens</dt>
+          <dd>{{ number(s.totals.inputTokens) }}</dd>
+          <dt>Output tokens</dt>
+          <dd>{{ number(s.totals.outputTokens) }}</dd>
+          <dt>Estimated cost</dt>
+          <dd>{{ cost(s.totals) }}</dd>
+        </dl>
+        @if (tokensNote(s.totals); as n) {
+          <p class="hint">{{ n }}</p>
+        }
+      </section>
+    }
+    @if (breakdown(); as b) {
+      @if (b.rows.length === 0) {
+        <app-state-message kind="empty" heading="No usage in this period" message="Nothing was recorded between these dates." />
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">Usage split by {{ breakdownLabel[by()] }}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ breakdownLabel[by()] }}</th>
+                <th scope="col">Requests</th>
+                <th scope="col">Failed</th>
+                <th scope="col">Refused</th>
+                <th scope="col">Input tokens</th>
+                <th scope="col">Output tokens</th>
+                <th scope="col">Estimated cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of b.rows; track r.key) {
+                <tr>
+                  <td>{{ rowName(r.key, r.label) }}</td>
+                  <td>{{ number(r.totals.requests) }}</td>
+                  <td>{{ number(r.totals.failures) }}</td>
+                  <td>{{ number(r.totals.rejections) }}</td>
+                  <td>{{ number(r.totals.inputTokens) }}</td>
+                  <td>{{ number(r.totals.outputTokens) }}</td>
+                  <td>{{ cost(r.totals) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+}

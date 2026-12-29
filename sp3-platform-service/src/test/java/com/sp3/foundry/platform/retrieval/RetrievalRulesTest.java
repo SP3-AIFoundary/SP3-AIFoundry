@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class RetrievalRulesTest {
 
     private static RetrievalService service(RetrievalProperties p) {
-        return new RetrievalService(null, null, null, null, p, null, null, null);
+        return new RetrievalService(null, null, null, null, p, null, null, null, null, null);
     }
 
     private static RetrievalProperties defaults() {
