@@ -117,6 +117,18 @@ export const routes: Routes = [
         canActivate: [permissionGuard('TENANT_KB_MANAGE')],
         loadComponent: () => import('./features/access/retrieval-test.page').then((m) => m.RetrievalTestPage),
       },
+      {
+        path: 'subscription',
+        title: `Your plan - ${TITLE}`,
+        canActivate: [permissionGuard('TENANT_SUBSCRIPTION_READ')],
+        loadComponent: () => import('./features/subscription/subscription.page').then((m) => m.SubscriptionPage),
+      },
+      {
+        // everyone may open it: members see only their own numbers, the server decides what else is shown
+        path: 'usage',
+        title: `Usage - ${TITLE}`,
+        loadComponent: () => import('./features/subscription/usage.page').then((m) => m.UsagePage),
+      },
     ],
   },
 

@@ -232,3 +232,11 @@ textarea.tall { min-height: 14rem; }
 .feedback button[aria-pressed='true'] { font-weight: 700; border-color: var(--primary); }
 .composer { margin-top: 1rem; }
 .chat-head .actions { margin-bottom: 0.5rem; }
+
+.badge[data-status='TRIAL'] { color: #7a5b00; background: var(--warning-bg); }
+.quota-banner { max-width: 72rem; margin: 0.5rem auto 0; padding: 0.6rem 1rem; border-radius: var(--radius); border: 1px solid #8a4b00; background: var(--warning-bg); }
+.quota-banner[data-level='REACHED'] { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+.quota-banner p { margin: 0.2rem 0; }
+progress.meter { width: 8rem; height: 0.6rem; vertical-align: middle; margin: 0 0.4rem; accent-color: var(--primary); }
+progress.meter[data-level='WARNING'] { accent-color: #b07400; }
+progress.meter[data-level='REACHED'] { accent-color: var(--danger); }

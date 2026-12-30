@@ -1,5 +1,6 @@
 import { ApiProblem } from '../../core/api/api-problem';
 import { ProblemView, describeProblem } from '../../core/api/problem-view';
+import { quotaProblemView } from '../../core/api/quota-problem';
 import { DocumentStatus, DocumentStatusFilter, JobStatus, ProcessingStatus } from './document.models';
 
 /** Client-side mirrors of the upload rules, for fast feedback only. The server is authoritative. */
@@ -79,6 +80,8 @@ export const ERROR_CODE_TEXT: Record<string, string> = {
   PROCESSING_ERROR: 'An unexpected error stopped the processing. Try again later.',
   MAX_ATTEMPTS_EXCEEDED: 'Processing was interrupted too many times. Try again.',
   EMBEDDING_NOT_CONFIGURED: 'The document could not be indexed because the embedding model is not available. Ask your administrator, then try again.',
+  QUOTA_EXCEEDED: 'The document could not be indexed because the monthly embedding allowance of your plan is used up. Try again next month or ask your administrator.',
+  SUBSCRIPTION_SUSPENDED: 'The document could not be indexed because your subscription is suspended. Contact your administrator, then retry.',
   EMBEDDING_FAILED: 'The document could not be indexed. Try again later.',
   EMBEDDING_DIMENSION_MISMATCH: 'The embedding model returned vectors of an unexpected size. Ask your administrator.',
 };
@@ -107,8 +110,6 @@ export function documentProblemView(problem: ApiProblem): ProblemView & { stale:
       return { kind: 'error', heading: 'Name already used', message: 'A document with this file name already exists in the knowledge base. To replace its content, open that document and upload a new version.', stale };
     case 'DOCUMENT_DUPLICATE':
       return { kind: 'error', heading: 'Duplicate content', message: 'A document with identical content already exists in this knowledge base.', stale };
-    case 'DOCUMENT_QUOTA_EXCEEDED':
-      return { kind: 'error', heading: 'Limit reached', message: 'Your organisation has reached its document limit. Archive documents you no longer need or contact your administrator.', stale };
     case 'UNSUPPORTED_FILE_TYPE':
       return { kind: 'error', heading: 'File type not supported', message: 'Only PDF, DOCX, text (.txt) and Markdown (.md) files are supported, and the content must match the file extension.', stale };
     case 'FILE_TOO_LARGE':
@@ -123,7 +124,7 @@ export function documentProblemView(problem: ApiProblem): ProblemView & { stale:
     case 'STORAGE_UNAVAILABLE':
       return { kind: 'error', heading: 'Uploads unavailable', message: 'Document storage is not available right now. Try again later or contact your administrator.', stale };
     default:
-      return { ...describeProblem(problem), stale };
+      return { ...(quotaProblemView(problem) ?? describeProblem(problem)), stale };
   }
 }
 

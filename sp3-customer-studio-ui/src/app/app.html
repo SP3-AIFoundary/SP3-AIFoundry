@@ -19,6 +19,10 @@
       @if (session.has('TENANT_KB_MANAGE')) {
         <a routerLink="/try-a-question" routerLinkActive="active">Try a question</a>
       }
+      @if (session.has('TENANT_SUBSCRIPTION_READ')) {
+        <a routerLink="/subscription" routerLinkActive="active">Plan</a>
+      }
+      <a routerLink="/usage" routerLinkActive="active">Usage</a>
     </nav>
     <div class="user-menu">
       <span class="muted" [attr.title]="u.email">{{ u.displayName }}</span>
@@ -36,6 +40,10 @@
     </div>
   }
 </div>
+
+@if (session.user()) {
+  <app-quota-banner />
+}
 
 <main id="main" tabindex="-1">
   <router-outlet />

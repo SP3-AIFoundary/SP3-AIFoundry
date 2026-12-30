@@ -1,0 +1,74 @@
+<div class="page-head"><h1>Your plan</h1></div>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading your plan"><div class="skeleton"></div><div class="skeleton"></div></div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (data(); as s) {
+      <section class="card" aria-labelledby="sub-h">
+        <h2 id="sub-h">{{ s.plan.name }} <code>{{ s.plan.code }}</code> <span class="badge" [attr.data-status]="s.status">{{ statusLabel[s.status] }}</span></h2>
+        @if (s.status === 'SUSPENDED') {
+          <p class="banner" role="note">The subscription is suspended: new uploads and questions are paused. Reading and deleting still work. Contact your administrator.</p>
+        }
+        <dl class="details">
+          <dt>Counting period</dt>
+          <dd>{{ s.period.from }} up to, not including, {{ s.period.toExclusive }} (calendar month, UTC)</dd>
+          @if (s.startAt) {
+            <dt>On this plan since</dt>
+            <dd><time [attr.datetime]="s.startAt">{{ s.startAt | date: 'mediumDate' }}</time></dd>
+          }
+          <dt>When a token allowance is used up</dt>
+          <dd>{{ s.overagePolicy === 'ALLOW' ? 'Questions continue and the use is recorded' : 'New questions are refused until next month' }}</dd>
+        </dl>
+        @if (s.fallback) {
+          <p class="hint">No plan has been chosen for your organisation yet, so the standard plan applies.</p>
+        }
+        @if (s.note) {
+          <p class="hint">{{ s.note }}</p>
+        }
+      </section>
+
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Limits of your plan and how much is used</caption>
+          <thead>
+            <tr>
+              <th scope="col">Limit</th>
+              <th scope="col">Used</th>
+              <th scope="col">Allowed</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of s.limits; track m.key) {
+              <tr>
+                <td>{{ m.label }}@if (m.overridden) { <span class="muted"> (set for your organisation)</span> }</td>
+                <td>
+                  @if (m.used === null) {
+                    -
+                  } @else {
+                    {{ meterValue(m, m.used) }}
+                    @if (m.limit !== null) {
+                      <progress class="meter" [attr.data-level]="m.level" max="100" [value]="m.percent ?? 0" [attr.aria-label]="m.label + ' used'"></progress>
+                      <span class="muted">{{ m.percent }}%</span>
+                    }
+                  }
+                </td>
+                <td>{{ meterLimitText(m) }}</td>
+                <td>{{ levelLabel[m.level] }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+}

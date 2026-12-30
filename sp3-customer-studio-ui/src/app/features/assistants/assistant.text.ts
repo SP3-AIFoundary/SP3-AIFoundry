@@ -1,5 +1,6 @@
 import { ApiProblem } from '../../core/api/api-problem';
 import { ProblemView, describeProblem } from '../../core/api/problem-view';
+import { quotaProblemView } from '../../core/api/quota-problem';
 import { AccessMode, AssistantDetail, AssistantStatus, AssistantStatusFilter, AssistantVersion, UpdateAssistantBody, VersionState } from './assistant.models';
 
 /** Client-side mirrors of the API rules, for fast feedback only. The server is authoritative. */
@@ -44,7 +45,7 @@ export function assistantProblemView(problem: ApiProblem): ProblemView & { stale
     case 'ASSISTANT_NAME_CONFLICT':
       return e('Name already used', 'An assistant with this name already exists. Names are not case-sensitive, and archived assistants keep their names.');
     case 'ASSISTANT_LIMIT_REACHED':
-      return e('Limit reached', 'Your organisation has reached the number of assistants it may have. Archive one you no longer need, or ask your administrator.');
+      return e('Limit reached', 'Your plan allows no more assistants. Archive one you no longer need, or ask your administrator.');
     case 'ASSISTANT_NOT_FOUND':
       return e('Assistant not found', 'This assistant does not exist any more.');
     case 'ASSISTANT_VERSION_NOT_FOUND':
@@ -83,7 +84,7 @@ export function assistantProblemView(problem: ApiProblem): ProblemView & { stale
     case 'EMBEDDING_UNAVAILABLE':
       return e('Embedding service unavailable', 'The embedding service did not answer. Try again in a moment.');
     default:
-      return { ...describeProblem(problem), stale };
+      return { ...(quotaProblemView(problem) ?? describeProblem(problem)), stale };
   }
 }
 

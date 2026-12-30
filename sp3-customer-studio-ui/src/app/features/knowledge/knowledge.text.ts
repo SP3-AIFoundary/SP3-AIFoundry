@@ -1,6 +1,7 @@
 import { AbstractControl, ValidationErrors } from '@angular/forms';
 import { ApiProblem } from '../../core/api/api-problem';
 import { ProblemView, describeProblem } from '../../core/api/problem-view';
+import { quotaProblemView } from '../../core/api/quota-problem';
 import { KbStatus, KbStatusFilter } from './knowledge.models';
 
 /** Client-side mirrors of the API rules, for fast feedback only. The server is authoritative. */
@@ -61,7 +62,7 @@ export function kbProblemView(problem: ApiProblem): ProblemView & { stale: boole
         stale,
       };
     default:
-      return { ...describeProblem(problem), stale };
+      return { ...(quotaProblemView(problem) ?? describeProblem(problem)), stale };
   }
 }
 

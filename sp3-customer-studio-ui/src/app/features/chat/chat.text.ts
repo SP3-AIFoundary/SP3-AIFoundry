@@ -1,5 +1,6 @@
 import { ApiProblem } from '../../core/api/api-problem';
 import { ProblemView, describeProblem } from '../../core/api/problem-view';
+import { quotaProblemView } from '../../core/api/quota-problem';
 import { ChatSource } from './chat.models';
 
 /**
@@ -38,7 +39,7 @@ export function chatProblemView(problem: ApiProblem): ProblemView & { stale: boo
     case 'TENANT_CLOSED':
       return e('Account closed', 'Your organisation\u2019s account is closed.');
     default:
-      return { ...describeProblem(problem), stale: false };
+      return { ...(quotaProblemView(problem) ?? describeProblem(problem)), stale: false };
   }
 }
 
