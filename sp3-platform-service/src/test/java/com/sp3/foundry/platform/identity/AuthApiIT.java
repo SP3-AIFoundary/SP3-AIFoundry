@@ -259,7 +259,7 @@ class AuthApiIT {
             login(email, "Wrong-password-123", null).andExpect(status().isUnauthorized());
         }
         login(email, PASSWORD, null).andExpect(status().isUnauthorized());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'ACCOUNT_LOCKED' AND actor_user_id = ?", Long.class, id)).isEqualTo(1);
+        assertThat(DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'ACCOUNT_LOCKED' AND actor_user_id = ?", Long.class, id)).isEqualTo(1);
         admin("UPDATE identity.users SET locked_until = now() - interval '1 minute' WHERE user_id = '" + id + "'");
         login(email, PASSWORD, null).andExpect(status().isOk());
         assertThat(jdbc.queryForObject("SELECT failed_login_count FROM identity.users WHERE user_id = ?", Integer.class, id)).isZero();
@@ -370,7 +370,7 @@ class AuthApiIT {
 
         refresh(first, true).andExpect(status().isUnauthorized());      // reuse of the rotated token
         refresh(second, true).andExpect(status().isUnauthorized());     // family revoked as a consequence
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'REFRESH_TOKEN_REUSE_DETECTED'", Long.class)).isPositive();
+        assertThat(DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'REFRESH_TOKEN_REUSE_DETECTED'", Long.class)).isPositive();
         mvc.perform(post("/api/v1/auth/refresh").header("X-Requested-With", "XMLHttpRequest")).andExpect(status().isUnauthorized());
     }
 
@@ -495,7 +495,7 @@ class AuthApiIT {
         // Read as the schema owner: row-level security (correctly) hides memberships from the runtime role without a tenant context.
         assertThat(adminString("SELECT status FROM identity.tenant_users WHERE user_id = '" + user + "'")).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("SELECT status FROM platform.tenants WHERE tenant_id = ?", String.class, tenant)).isEqualTo("ACTIVE");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE tenant_id = ? AND action = 'TENANT_STATUS_CHANGED' AND actor_user_id = ?",
+        assertThat(DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE tenant_id = ? AND action = 'TENANT_STATUS_CHANGED' AND actor_user_id = ?",
                 Long.class, tenant, user)).isEqualTo(1);
         login(email, PASSWORD, null).andExpect(status().isOk());
 
@@ -521,7 +521,7 @@ class AuthApiIT {
         accept(revoked, PASSWORD).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVITATION_INVALID"));
 
         assertThat(jdbc.queryForObject("SELECT status FROM platform.tenants WHERE tenant_id = ?", String.class, tenant)).isEqualTo("PENDING");
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'INVITATION_REJECTED' AND tenant_id = ?", Long.class, tenant)).isEqualTo(2);
+        assertThat(DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'INVITATION_REJECTED' AND tenant_id = ?", Long.class, tenant)).isEqualTo(2);
     }
 
     @Test
@@ -544,12 +544,12 @@ class AuthApiIT {
         owner(tenant, email);
         login(email, "Wrong-password-123", null).andExpect(status().isUnauthorized());
         String token = token(login(email, PASSWORD, null));
-        List<String> details = jdbc.queryForList("SELECT details_json::text FROM governance.audit_logs", String.class);
+        List<String> details = DB.adminJdbc().queryForList("SELECT details_json::text FROM governance.audit_logs", String.class);
         String everything = String.join("\n", details);
         assertThat(everything).doesNotContain(PASSWORD).doesNotContain("Wrong-password-123").doesNotContain(email)
                 .doesNotContain(token).doesNotContain(BOOTSTRAP_INITIAL).doesNotContain(BOOTSTRAP_NEW);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'LOGIN_FAILED'", Long.class)).isPositive();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'LOGIN_SUCCEEDED'", Long.class)).isPositive();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'BOOTSTRAP_ADMIN_CREATED'", Long.class)).isEqualTo(1);
+        assertThat(DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'LOGIN_FAILED'", Long.class)).isPositive();
+        assertThat(DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'LOGIN_SUCCEEDED'", Long.class)).isPositive();
+        assertThat(DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'BOOTSTRAP_ADMIN_CREATED'", Long.class)).isEqualTo(1);
     }
 }

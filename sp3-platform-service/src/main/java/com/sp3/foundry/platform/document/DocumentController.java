@@ -17,6 +17,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import com.sp3.foundry.platform.governance.GovernancePermissions;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -113,6 +115,17 @@ public class DocumentController {
     public ResponseEntity<DocumentResponse> restore(@PathVariable UUID id,
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
         return ok(service.restore(caller.userId(), caller.requireTenantId(), id, DocumentIfMatch.parse(ifMatch)));
+    }
+
+    @DeleteMapping("/documents/{id}")
+    @PreAuthorize(GovernancePermissions.CAN_MANAGE_GOVERNANCE)
+    @Operation(summary = "Permanently delete an archived document",
+            description = "Needs TENANT_GOVERNANCE_MANAGE (tenant owner). Only an ARCHIVED document can be deleted (409 DOCUMENT_NOT_ARCHIVED); refused while a legal hold is active "
+                    + "(409 LEGAL_HOLD_ACTIVE). Chunks, vectors and stored files are removed; a tombstone row stays for history. Cannot be undone. 204 on success." + IF_MATCH_NOTE)
+    public ResponseEntity<Void> deletePermanently(@PathVariable UUID id,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
+        service.deletePermanently(caller.userId(), caller.requireTenantId(), id, DocumentIfMatch.parse(ifMatch));
+        return ResponseEntity.noContent().build();
     }
 
     /** People who manage documents see all of them; everybody else only what the document access rule lets them read (EPIC-07). */

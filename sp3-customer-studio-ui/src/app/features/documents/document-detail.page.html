@@ -80,6 +80,11 @@
           }
         </div>
       }
+      @if (canDelete() && doc.status === 'ARCHIVED') {
+        <div class="actions" role="group" aria-label="Permanent deletion">
+          <button type="button" class="danger" (click)="open('delete')">Delete permanently</button>
+        </div>
+      }
 
       <section class="card" aria-labelledby="current-h">
         <h2 id="current-h">Current version</h2>
@@ -184,8 +189,10 @@
       <dialog #confirmDialog aria-labelledby="confirm-dialog-title" (close)="onDialogClosed()">
         @if (pending(); as action) {
           <form (submit)="confirm(); $event.preventDefault()" novalidate>
-            <h2 id="confirm-dialog-title">{{ action === 'archive' ? 'Archive this document?' : 'Restore this document?' }}</h2>
-            @if (action === 'archive') {
+            <h2 id="confirm-dialog-title">{{ action === 'archive' ? 'Archive this document?' : action === 'delete' ? 'Delete this document permanently?' : 'Restore this document?' }}</h2>
+            @if (action === 'delete') {
+              <p>All versions, the stored files and the searchable text of this document are removed and cannot be restored. A record that it was deleted stays in the audit logs.</p>
+            } @else if (action === 'archive') {
               <p>It will leave the default list and cannot get new versions while archived. Nothing is deleted, and you can restore it at any time.</p>
             } @else {
               <p>It will appear in the default list again and can get new versions.</p>
@@ -203,8 +210,8 @@
             }
             <div class="actions">
               <button type="button" (click)="cancel()">Cancel</button>
-              <button type="submit" class="primary" [disabled]="submitting()">
-                {{ submitting() ? 'Working…' : action === 'archive' ? 'Archive' : 'Restore' }}
+              <button type="submit" [class]="action === 'delete' ? 'danger' : 'primary'" [disabled]="submitting()">
+                {{ submitting() ? 'Working…' : action === 'archive' ? 'Archive' : action === 'delete' ? 'Delete permanently' : 'Restore' }}
               </button>
             </div>
           </form>

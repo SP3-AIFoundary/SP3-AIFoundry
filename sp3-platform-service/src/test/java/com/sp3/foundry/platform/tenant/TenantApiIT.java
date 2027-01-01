@@ -144,7 +144,7 @@ class TenantApiIT {
     }
 
     private long auditCount(String tenantId, String action, String outcome) {
-        return jdbc.queryForObject(
+        return DB.adminJdbc().queryForObject(
                 "SELECT count(*) FROM governance.audit_logs WHERE tenant_id = ?::uuid AND action = ? AND outcome = ?",
                 Long.class, tenantId, action, outcome);
     }
@@ -329,7 +329,7 @@ class TenantApiIT {
                 .andExpect(jsonPath("$.allowedTransitions", hasSize(0))));
 
         assertThat(auditCount(id, "TENANT_STATUS_CHANGED", "SUCCESS")).isEqualTo(4);
-        Map<String, Object> suspended = jdbc.queryForMap(
+        Map<String, Object> suspended = DB.adminJdbc().queryForMap(
                 "SELECT actor_user_id::text AS actor, details_json->>'from' AS f, details_json->>'to' AS t, "
                         + "details_json->>'reason' AS r FROM governance.audit_logs "
                         + "WHERE tenant_id = ?::uuid AND details_json->>'to' = 'SUSPENDED'", id);
@@ -447,7 +447,7 @@ class TenantApiIT {
                 .andExpect(jsonPath("$.slug").value(t.get("slug").asText()))
                 .andExpect(jsonPath("$.version").value(1));
 
-        String details = jdbc.queryForObject("SELECT details_json::text FROM governance.audit_logs "
+        String details = DB.adminJdbc().queryForObject("SELECT details_json::text FROM governance.audit_logs "
                 + "WHERE tenant_id = ?::uuid AND action = 'TENANT_UPDATED'", String.class, id);
         assertThat(details).contains("name").contains("ownerContactEmail").doesNotContain("example.com");
     }

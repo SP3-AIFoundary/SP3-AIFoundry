@@ -445,7 +445,7 @@ class UserManagementApiIT {
 
         setStatus(adminToken, "/api/v1/users", org.member().id(), "ACTIVE").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
         login(org.member().email(), PASSWORD).andExpect(status().isOk());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE tenant_id = ? AND action IN ('USER_DEACTIVATED', 'USER_REACTIVATED')", Long.class, org.tenant())).isEqualTo(2);
+        assertThat(DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE tenant_id = ? AND action IN ('USER_DEACTIVATED', 'USER_REACTIVATED')", Long.class, org.tenant())).isEqualTo(2);
     }
 
     // ---- invitations ----------------------------------------------------------------------------------------------------------------------
@@ -657,10 +657,10 @@ class UserManagementApiIT {
         postAs(ownerToken, "/api/v1/users/" + id + "/invitation").andExpect(status().isOk());
         setStatus(ownerToken, "/api/v1/users", id, "DEACTIVATED").andExpect(status().isOk());
 
-        List<String> actions = jdbc.queryForList("SELECT action FROM governance.audit_logs WHERE tenant_id = ? AND resource_id = ? ORDER BY created_at, audit_id",
+        List<String> actions = DB.adminJdbc().queryForList("SELECT action FROM governance.audit_logs WHERE tenant_id = ? AND resource_id = ? ORDER BY created_at, audit_id",
                 String.class, org.tenant(), id.toString());
         assertThat(actions).containsSubsequence("USER_INVITED", "ROLES_CHANGED", "INVITATION_RESENT", "USER_DEACTIVATED");
-        List<String> details = jdbc.queryForList("SELECT coalesce(details_json::text, '') FROM governance.audit_logs WHERE tenant_id = ?", String.class, org.tenant());
+        List<String> details = DB.adminJdbc().queryForList("SELECT coalesce(details_json::text, '') FROM governance.audit_logs WHERE tenant_id = ?", String.class, org.tenant());
         assertThat(String.join("\n", details).toLowerCase()).doesNotContain("@").doesNotContain("password").doesNotContain("token").doesNotContain("http");
     }
 }

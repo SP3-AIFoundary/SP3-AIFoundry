@@ -1,0 +1,136 @@
+<div class="page-head"><h1>Retention and legal hold</h1></div>
+
+<div role="status" aria-live="polite">
+  @if (success(); as s) {
+    <div class="notice" data-kind="success"><span>{{ s }}</span></div>
+  }
+</div>
+@if (banner(); as b) {
+  <div class="banner" role="alert" tabindex="-1">
+    <strong>{{ b.heading }}.</strong> {{ b.message }}
+    @if (b.traceId) {
+      <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+    }
+  </div>
+}
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading"><div class="skeleton"></div><div class="skeleton"></div></div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (retention(); as r) {
+      <section class="card" aria-labelledby="g-ret">
+        <h2 id="g-ret">How long data is kept</h2>
+        <p class="hint">
+          Empty means kept and never deleted automatically. SP3 does not choose a period for you: set the one your own rules require. Deleted
+          conversations and usage records cannot be restored. Shorter periods never apply to people's data while a legal hold is active.
+        </p>
+        @if (!editing()) {
+          <dl class="details">
+            <dt>Conversations</dt>
+            <dd>{{ describeDays(r.conversationDays) }} <span class="muted">(platform allows {{ describeBound(r.bounds.conversation) }})</span></dd>
+            <dt>Usage records</dt>
+            <dd>{{ describeDays(r.usageRecordDays) }} <span class="muted">(platform allows {{ describeBound(r.bounds.usageRecord) }})</span></dd>
+            @if (r.updatedAt) {
+              <dt>Last changed</dt>
+              <dd>{{ r.updatedAt | date: 'medium' }}</dd>
+            }
+          </dl>
+          @if (canManage()) {
+            <div class="actions"><button type="button" (click)="editRetention()">Change periods</button></div>
+          }
+        } @else {
+          <form (submit)="$event.preventDefault(); saveRetention()" novalidate aria-label="Retention periods">
+            <div class="field">
+              <label for="g-conv">Keep conversations for (days, empty = keep)</label>
+              <input id="g-conv" type="text" inputmode="numeric" autocomplete="off" [value]="inputs().conversationDays" (input)="set('conversationDays', $any($event.target).value)" [attr.aria-invalid]="errors().conversationDays ? 'true' : null" />
+              <span class="hint">Platform allows {{ describeBound(r.bounds.conversation) }}.</span>
+              @if (errors().conversationDays; as m) {
+                <p class="error-text" role="alert">{{ m }}</p>
+              }
+            </div>
+            <div class="field">
+              <label for="g-use">Keep usage records for (days, empty = keep)</label>
+              <input id="g-use" type="text" inputmode="numeric" autocomplete="off" [value]="inputs().usageRecordDays" (input)="set('usageRecordDays', $any($event.target).value)" [attr.aria-invalid]="errors().usageRecordDays ? 'true' : null" />
+              <span class="hint">Platform allows {{ describeBound(r.bounds.usageRecord) }}.</span>
+              @if (errors().usageRecordDays; as m) {
+                <p class="error-text" role="alert">{{ m }}</p>
+              }
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Saving...' : 'Save' }}</button>
+              <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+            </div>
+          </form>
+        }
+      </section>
+    }
+
+    @if (hold(); as h) {
+      <section class="card" aria-labelledby="g-hold">
+        <h2 id="g-hold">Legal hold</h2>
+        <p class="hint">
+          A legal hold stops every automatic deletion and every permanent deletion of documents. People also cannot delete their own
+          conversations while it is active.
+        </p>
+        <dl class="details">
+          <dt>Status</dt>
+          <dd>
+            @if (h.active) {
+              <span class="badge" data-status="HELD">Active</span>
+              <span class="muted"> placed {{ h.placedAt | date: 'medium' }} by {{ h.placedByName }}</span>
+            } @else {
+              <span class="badge" data-status="CLOSED">None</span>
+              @if (h.liftedAt) {
+                <span class="muted"> lifted {{ h.liftedAt | date: 'medium' }} by {{ h.liftedByName }}</span>
+              }
+            }
+          </dd>
+          @if (h.active && h.reason) {
+            <dt>Reason</dt>
+            <dd>{{ h.reason }}</dd>
+          }
+        </dl>
+        @if (canManage()) {
+          @if (placing()) {
+            <form (submit)="$event.preventDefault(); place()" novalidate aria-label="Place a legal hold">
+              <div class="field">
+                <label for="g-reason">Reason</label>
+                <textarea id="g-reason" rows="3" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)" [attr.aria-invalid]="reasonError() ? 'true' : null"></textarea>
+                @if (reasonError(); as m) {
+                  <p class="error-text" role="alert">{{ m }}</p>
+                }
+              </div>
+              <div class="actions">
+                <button type="submit" class="danger" [disabled]="busy()">{{ busy() ? 'Placing...' : 'Place legal hold' }}</button>
+                <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+              </div>
+            </form>
+          } @else if (confirmLift()) {
+            <p>Lift the legal hold? Automatic and permanent deletions can then run again.</p>
+            <div class="actions">
+              <button type="button" class="primary" (click)="lift()" [disabled]="busy()">{{ busy() ? 'Lifting...' : 'Lift legal hold' }}</button>
+              <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+            </div>
+          } @else {
+            <div class="actions">
+              @if (h.active) {
+                <button type="button" (click)="startLift()">Lift legal hold</button>
+              } @else {
+                <button type="button" (click)="startPlace()">Place legal hold</button>
+              }
+            </div>
+          }
+        }
+      </section>
+    }
+  }
+}

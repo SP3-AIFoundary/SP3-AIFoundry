@@ -1,0 +1,96 @@
+@if (canRead()) {
+<section class="card" aria-labelledby="tg-h">
+  <h2 id="tg-h">Retention and legal hold</h2>
+  <p class="hint">
+    A legal hold stops every purge and every permanent deletion for this tenant, and people cannot delete their own conversations while it is
+    active. Retention periods are set by the tenant owner.
+  </p>
+
+  <div role="status" aria-live="polite">
+    @if (success(); as s) {
+      <div class="notice" data-kind="success"><span>{{ s }}</span></div>
+    }
+  </div>
+  @if (banner(); as b) {
+    <div class="banner" role="alert" tabindex="-1">
+      <strong>{{ b.heading }}.</strong> {{ b.message }}
+      @if (b.traceId) {
+        <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+      }
+    </div>
+  }
+
+  @switch (phase()) {
+    @case ('loading') {
+      <div aria-busy="true" aria-label="Loading retention and legal hold"><div class="skeleton"></div></div>
+    }
+    @case ('error') {
+      @if (view(); as v) {
+        <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+          <button type="button" class="primary" (click)="load()">Try again</button>
+        </app-state-message>
+      }
+    }
+    @case ('ready') {
+      @if (data(); as d) {
+        <dl class="details">
+          <dt>Legal hold</dt>
+          <dd>
+            @if (d.legalHold.active) {
+              <span class="badge" data-status="HELD">Active</span>
+              <span class="muted"> placed {{ d.legalHold.placedAt | date: 'medium' }} by {{ d.legalHold.placedByName }}</span>
+            } @else {
+              <span class="badge" data-status="CLOSED">None</span>
+              @if (d.legalHold.liftedAt) {
+                <span class="muted"> lifted {{ d.legalHold.liftedAt | date: 'medium' }} by {{ d.legalHold.liftedByName }}</span>
+              }
+            }
+          </dd>
+          @if (d.legalHold.active && d.legalHold.reason) {
+            <dt>Reason</dt>
+            <dd>{{ d.legalHold.reason }}</dd>
+          }
+          <dt>Keep conversations</dt>
+          <dd>{{ describeDays(d.retention.conversationDays) }}</dd>
+          <dt>Keep usage records</dt>
+          <dd>{{ describeDays(d.retention.usageRecordDays) }}</dd>
+          <dt>Platform bounds</dt>
+          <dd>Conversations: {{ describeBound(d.retention.bounds.conversation) }}. Usage records: {{ describeBound(d.retention.bounds.usageRecord) }}.</dd>
+        </dl>
+
+        @if (canManage()) {
+          @if (placing()) {
+            <form (submit)="$event.preventDefault(); place()" novalidate aria-label="Place a legal hold">
+              <div class="field">
+                <label for="tg-reason">Reason (the tenant owner can read it; it is not copied to the audit trail)</label>
+                <textarea id="tg-reason" rows="3" maxlength="500" [value]="reason()" (input)="reason.set($any($event.target).value)" [attr.aria-invalid]="reasonError() ? 'true' : null"></textarea>
+                @if (reasonError(); as m) {
+                  <p class="error-text" role="alert">{{ m }}</p>
+                }
+              </div>
+              <div class="actions">
+                <button type="submit" class="danger" [disabled]="busy()">{{ busy() ? 'Placing...' : 'Place legal hold' }}</button>
+                <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+              </div>
+            </form>
+          } @else if (confirmLift()) {
+            <p>Lift the legal hold? Purges and permanent deletions can then run again for this tenant.</p>
+            <div class="actions">
+              <button type="button" class="primary" (click)="lift()" [disabled]="busy()">{{ busy() ? 'Lifting...' : 'Lift legal hold' }}</button>
+              <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+            </div>
+          } @else {
+            <div class="actions">
+              @if (d.legalHold.active) {
+                <button type="button" (click)="startLift()">Lift legal hold</button>
+              } @else {
+                <button type="button" (click)="startPlace()">Place legal hold</button>
+              }
+            </div>
+          }
+        }
+      }
+    }
+  }
+</section>
+}

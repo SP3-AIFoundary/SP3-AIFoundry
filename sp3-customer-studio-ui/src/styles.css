@@ -240,3 +240,13 @@ textarea.tall { min-height: 14rem; }
 progress.meter { width: 8rem; height: 0.6rem; vertical-align: middle; margin: 0 0.4rem; accent-color: var(--primary); }
 progress.meter[data-level='WARNING'] { accent-color: #b07400; }
 progress.meter[data-level='REACHED'] { accent-color: var(--danger); }
+
+/* EPIC-11: audit logs and governance */
+.badge[data-outcome='SUCCESS'] { color: var(--success); background: var(--success-bg); }
+.badge[data-outcome='FAILURE'] { color: #7a5b00; background: var(--warning-bg); }
+.badge[data-outcome='DENIED'] { color: var(--danger); background: var(--danger-bg); }
+.badge[data-status='HELD'] { color: var(--danger); background: var(--danger-bg); }
+@media (prefers-color-scheme: dark) {
+  .badge[data-outcome='FAILURE'] { color: #ffd479; }
+}
+ul.plain { list-style: none; margin: 0.25rem 0 0; padding: 0; font-size: 0.875rem; }

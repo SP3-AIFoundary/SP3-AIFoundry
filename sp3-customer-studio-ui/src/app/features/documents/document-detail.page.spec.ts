@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { apiError, buttonByText, installDialogPolyfill, makeSessionUser } from '../../../testing/helpers';
 import { SessionService } from '../../core/auth/session.service';
@@ -131,6 +131,46 @@ describe('DocumentDetailPage', () => {
     expect(buttonByText(el, 'Restore')).toBeDefined();
     expect(buttonByText(el, 'Upload new version')).toBeUndefined();
     expect(TestBed.inject(NoticeService).current()?.text).toContain('archived');
+  });
+
+  it('offers permanent deletion only to owners and only for archived documents', async () => {
+    const archived = makeDoc({ status: 'ARCHIVED', archivedAt: '2026-12-03T10:00:00Z', version: 5 });
+    const a = await setup(makeDetail({ document: archived }));
+    expect(buttonByText(a.el, 'Delete permanently')).toBeUndefined();
+    TestBed.resetTestingModule();
+    const b = await setup(makeDetail({ document: makeDoc() }), ['TENANT_DOC_READ', 'TENANT_DOC_MANAGE', 'TENANT_GOVERNANCE_MANAGE']);
+    expect(buttonByText(b.el, 'Delete permanently')).toBeUndefined();
+  });
+
+  it('deletes permanently after a confirmation, using the version as If-Match', async () => {
+    const archived = makeDoc({ status: 'ARCHIVED', archivedAt: '2026-12-03T10:00:00Z', version: 5 });
+    const { harness, http, el } = await setup(makeDetail({ document: archived }), ['TENANT_DOC_READ', 'TENANT_DOC_MANAGE', 'TENANT_GOVERNANCE_MANAGE']);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    buttonByText(el, 'Delete permanently')?.click();
+    await settle(harness);
+    expect(el.querySelector('dialog')?.textContent).toContain('cannot be restored');
+    http.expectNone(URL_);
+    dialogSubmit(el)?.click();
+    await settle(harness);
+    const req = http.expectOne(URL_);
+    expect(req.request.method).toBe('DELETE');
+    expect(req.request.headers.get('If-Match')).toBe('"5"');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    await settle(harness);
+    expect(TestBed.inject(NoticeService).current()?.text).toContain('deleted permanently');
+    expect(navigate).toHaveBeenCalledWith(['/knowledge-bases', 'kb-1']);
+  });
+
+  it('explains a legal hold when deletion is refused', async () => {
+    const archived = makeDoc({ status: 'ARCHIVED', archivedAt: '2026-12-03T10:00:00Z', version: 5 });
+    const { harness, http, el } = await setup(makeDetail({ document: archived }), ['TENANT_DOC_READ', 'TENANT_DOC_MANAGE', 'TENANT_GOVERNANCE_MANAGE']);
+    buttonByText(el, 'Delete permanently')?.click();
+    await settle(harness);
+    dialogSubmit(el)?.click();
+    await settle(harness);
+    http.expectOne(URL_).flush(apiError('LEGAL_HOLD_ACTIVE'), { status: 409, statusText: 'Conflict' });
+    await settle(harness);
+    expect(el.querySelector('dialog .banner')?.textContent).toContain('legal hold');
   });
 
   it('restores an archived document', async () => {

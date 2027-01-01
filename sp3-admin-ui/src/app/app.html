@@ -20,6 +20,12 @@
       @if (session.has('PLATFORM_USAGE_READ')) {
         <a routerLink="/usage" routerLinkActive="active">Usage</a>
       }
+      @if (session.has('PLATFORM_AUDIT_READ')) {
+        <a routerLink="/audit" routerLinkActive="active">Audit</a>
+      }
+      @if (session.hasAny('PLATFORM_GOVERNANCE_MANAGE', 'PLATFORM_AUDIT_READ')) {
+        <a routerLink="/retention" routerLinkActive="active">Retention</a>
+      }
     </nav>
     <div class="user-menu">
       <span class="muted" [attr.title]="u.email">{{ u.displayName }}</span>

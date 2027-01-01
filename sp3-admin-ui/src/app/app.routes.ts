@@ -6,6 +6,8 @@ const PLATFORM_USERS = ['PLATFORM_USER_READ', 'PLATFORM_USER_MANAGE'];
 const PLATFORM_MODELS = ['PLATFORM_MODEL_READ', 'PLATFORM_MODEL_MANAGE'];
 const PLATFORM_PLANS = ['PLATFORM_PLAN_MANAGE'];
 const PLATFORM_USAGE = ['PLATFORM_USAGE_READ'];
+const PLATFORM_AUDIT = ['PLATFORM_AUDIT_READ'];
+const PLATFORM_GOVERNANCE = ['PLATFORM_GOVERNANCE_MANAGE', 'PLATFORM_AUDIT_READ'];
 
 export const routes: Routes = [
   // ---- public pages ----
@@ -88,6 +90,18 @@ export const routes: Routes = [
         title: 'Usage - SP3 Platform Admin',
         canActivate: [permissionGuard(...PLATFORM_USAGE)],
         loadComponent: () => import('./features/subscription/platform-usage.page').then((m) => m.PlatformUsagePage),
+      },
+      {
+        path: 'audit',
+        title: 'Audit trail - SP3 Platform Admin',
+        canActivate: [permissionGuard(...PLATFORM_AUDIT)],
+        loadComponent: () => import('./features/audit/audit.page').then((m) => m.AuditPage),
+      },
+      {
+        path: 'retention',
+        title: 'Retention bounds - SP3 Platform Admin',
+        canActivate: [permissionGuard(...PLATFORM_GOVERNANCE)],
+        loadComponent: () => import('./features/audit/governance.page').then((m) => m.GovernancePage),
       },
     ],
   },

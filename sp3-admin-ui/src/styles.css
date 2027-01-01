@@ -179,3 +179,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 .badge[data-status='RETIRED'] { color: var(--muted); background: var(--bg); }
 fieldset.limits { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem 1rem; margin: 0 0 1rem; }
 fieldset.limits legend { font-weight: 600; padding: 0 0.4rem; }
+
+/* EPIC-11: audit outcome badges and plain lists */
+.badge[data-outcome='SUCCESS'] { color: var(--success); background: var(--success-bg); }
+.badge[data-outcome='FAILURE'] { color: #8a4b00; background: var(--warning-bg); }
+.badge[data-outcome='DENIED'] { color: #9b1c1c; background: #fdecec; }
+@media (prefers-color-scheme: dark) {
+  .badge[data-outcome='FAILURE'] { color: #ffd479; }
+  .badge[data-outcome='DENIED'] { color: #ff9b9b; background: #3a1616; }
+}
+ul.plain { list-style: none; margin: 0.25rem 0 0; padding: 0; font-size: 0.9rem; }
+.badge[data-status='HELD'] { color: #9b1c1c; background: #fdecec; }

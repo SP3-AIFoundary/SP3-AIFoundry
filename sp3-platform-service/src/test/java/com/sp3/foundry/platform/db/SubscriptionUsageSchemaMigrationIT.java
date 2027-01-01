@@ -212,7 +212,8 @@ class SubscriptionUsageSchemaMigrationIT {
         rejected(TENANT_A, U1, false, insert + "'CHAT', 'P', 'm', 1, 1, true, 'SUCCESS', NULL, 0.5, 'USD', false)", "ck_usage_records_cost");
         rejected(TENANT_A, U1, false, insert + "'CHAT', 'P', 'm', 1, 1, true, 'SUCCESS', NULL, NULL, NULL, true)", "ck_usage_records_cost");
         rejected(TENANT_A, U1, false, "UPDATE usage.usage_records SET input_tokens = 0", "permission denied");
-        rejected(TENANT_A, U1, false, "DELETE FROM usage.usage_records", "permission denied");
+        // EPIC-11: DELETE is granted for the retention job, but no policy lets a normal request delete anything
+        assertThat(peek(TENANT_A, U1, false, "WITH d AS (DELETE FROM usage.usage_records RETURNING 1) SELECT count(*) FROM d")).isEqualTo("0");
         adminRejected("UPDATE usage.usage_records SET input_tokens = 0", "append-only");
         adminRejected("DELETE FROM usage.usage_records", "append-only");
         try (Connection c = admin()) {
@@ -267,7 +268,7 @@ class SubscriptionUsageSchemaMigrationIT {
             assertThat(scalar(c, held + "TENANT_USAGE_READ'")).isEqualTo("TENANT_ADMIN,TENANT_OWNER");
             assertThat(scalar(c, "SELECT count(*) FROM pg_tables WHERE rowsecurity AND (schemaname = 'usage' OR (schemaname = 'platform' AND tablename IN ('subscription_plans', 'subscriptions')))")).isEqualTo("5");
             String grants = "SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = '" + db.appRole() + "' AND ";
-            assertThat(scalar(c, grants + "table_schema = 'usage' AND table_name = 'usage_records' AND privilege_type IN ('UPDATE', 'DELETE', 'TRUNCATE')")).isEqualTo("0");
+            assertThat(scalar(c, grants + "table_schema = 'usage' AND table_name = 'usage_records' AND privilege_type IN ('UPDATE', 'TRUNCATE')")).isEqualTo("0");
             assertThat(scalar(c, grants + "privilege_type IN ('DELETE', 'TRUNCATE') AND table_name IN ('subscription_plans', 'subscriptions', 'usage_daily')")).isEqualTo("0");
             assertThat(scalar(c, grants + "privilege_type IN ('TRUNCATE', 'REFERENCES', 'TRIGGER') AND (table_schema = 'usage' OR table_name IN ('subscription_plans', 'subscriptions'))")).isEqualTo("0");
         }

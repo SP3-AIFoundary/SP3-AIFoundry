@@ -278,7 +278,9 @@ class ConversationSchemaMigrationIT {
     void grantsAndPolicies() throws SQLException {
         try (Connection c = admin()) {
             assertThat(scalar(c, "SELECT count(*) FROM pg_tables WHERE schemaname = 'conversation' AND rowsecurity")).isEqualTo("4");
-            assertThat(scalar(c, "SELECT count(*) FROM pg_policies WHERE schemaname = 'conversation' AND cmd <> 'INSERT' AND (qual IS NULL OR qual NOT LIKE '%sp3.user_id%')")).isEqualTo("0");
+            assertThat(scalar(c, "SELECT count(*) FROM pg_policies WHERE schemaname = 'conversation' AND cmd <> 'INSERT' AND policyname NOT LIKE '%\\_retention\\_%' AND (qual IS NULL OR qual NOT LIKE '%sp3.user_id%')")).isEqualTo("0");
+            // EPIC-11: the two retention-job policies work per tenant, not per person, and only when the job flag is set
+            assertThat(scalar(c, "SELECT count(*) FROM pg_policies WHERE schemaname = 'conversation' AND policyname LIKE '%\\_retention\\_%' AND qual LIKE '%sp3.retention_job%'")).isEqualTo("2");
             assertThat(scalar(c, "SELECT count(*) FROM pg_policies WHERE schemaname = 'conversation' AND cmd = 'INSERT' AND with_check NOT LIKE '%sp3.user_id%'")).isEqualTo("0");
             String grants = "SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = '" + db.appRole() + "' AND table_schema = 'conversation' AND ";
             assertThat(scalar(c, grants + "table_name = 'messages' AND privilege_type = 'DELETE'")).isEqualTo("0");

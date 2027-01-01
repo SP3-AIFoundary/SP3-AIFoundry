@@ -7,6 +7,8 @@ const DOC_READ = ['TENANT_DOC_READ', 'TENANT_DOC_MANAGE'];
 const ASSISTANT_MANAGE = ['TENANT_ASSISTANT_MANAGE'];
 const ASSISTANT_USE = ['TENANT_ASSISTANT_USE'];
 const USER_READ = ['TENANT_USER_READ', 'TENANT_USER_MANAGE'];
+const AUDIT_READ = ['TENANT_AUDIT_READ'];
+const GOVERNANCE = ['TENANT_GOVERNANCE_READ', 'TENANT_GOVERNANCE_MANAGE'];
 const TITLE = 'SP3 Customer Studio';
 
 export const routes: Routes = [
@@ -116,6 +118,18 @@ export const routes: Routes = [
         title: `Try a question - ${TITLE}`,
         canActivate: [permissionGuard('TENANT_KB_MANAGE')],
         loadComponent: () => import('./features/access/retrieval-test.page').then((m) => m.RetrievalTestPage),
+      },
+      {
+        path: 'audit',
+        title: `Audit logs - ${TITLE}`,
+        canActivate: [permissionGuard(...AUDIT_READ)],
+        loadComponent: () => import('./features/audit/audit.page').then((m) => m.AuditPage),
+      },
+      {
+        path: 'governance',
+        title: `Retention and legal hold - ${TITLE}`,
+        canActivate: [permissionGuard(...GOVERNANCE)],
+        loadComponent: () => import('./features/audit/governance.page').then((m) => m.GovernancePage),
       },
       {
         path: 'subscription',

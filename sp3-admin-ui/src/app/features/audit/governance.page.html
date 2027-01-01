@@ -1,0 +1,97 @@
+<div class="page-head"><h1>Retention bounds</h1></div>
+<p class="hint">
+  Tenant owners choose how long their tenant keeps conversations and usage records. Here the platform sets the shortest and longest period
+  an owner may choose. Both bounds start empty: nothing has been decided, and until an owner sets a period the data is kept. The audit
+  trail itself is never deleted by the application.
+</p>
+
+<div role="status" aria-live="polite">
+  @if (success(); as s) {
+    <div class="notice" data-kind="success"><span>{{ s }}</span></div>
+  }
+</div>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading the bounds"><div class="skeleton"></div></div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="load()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (data(); as d) {
+      <section class="card" aria-labelledby="g-h">
+        <h2 id="g-h">Allowed periods</h2>
+        @if (banner(); as b) {
+          <div class="banner" role="alert" tabindex="-1">
+            <strong>{{ b.heading }}.</strong> {{ b.message }}
+            @if (b.traceId) {
+              <span class="muted">Reference: <code>{{ b.traceId }}</code></span>
+            }
+          </div>
+        }
+        @if (!editing()) {
+          <dl class="details">
+            <dt>Conversations</dt>
+            <dd>{{ describeBound(d.bounds.conversation) }}</dd>
+            <dt>Usage records</dt>
+            <dd>{{ describeBound(d.bounds.usageRecord) }}</dd>
+            @if (d.updatedAt) {
+              <dt>Last changed</dt>
+              <dd><time [attr.datetime]="d.updatedAt">{{ d.updatedAt | date: 'medium' }}</time></dd>
+            }
+          </dl>
+          @if (canManage()) {
+            <div class="actions"><button type="button" class="primary" (click)="edit()">Change bounds</button></div>
+          }
+        } @else {
+          <form (submit)="$event.preventDefault(); save()" novalidate aria-label="Change the bounds">
+            <fieldset class="limits">
+              <legend>Conversations (days)</legend>
+              <div class="field">
+                <label for="b-cmin">Shortest period allowed</label>
+                <input id="b-cmin" type="text" inputmode="numeric" [value]="inputs().conversationMin" (input)="set('conversationMin', $any($event.target).value)" [attr.aria-invalid]="errors().conversationMin ? 'true' : null" />
+                @if (errors().conversationMin; as m) {
+                  <p class="error-text">{{ m }}</p>
+                }
+              </div>
+              <div class="field">
+                <label for="b-cmax">Longest period allowed</label>
+                <input id="b-cmax" type="text" inputmode="numeric" [value]="inputs().conversationMax" (input)="set('conversationMax', $any($event.target).value)" [attr.aria-invalid]="errors().conversationMax ? 'true' : null" />
+                @if (errors().conversationMax; as m) {
+                  <p class="error-text">{{ m }}</p>
+                }
+              </div>
+            </fieldset>
+            <fieldset class="limits">
+              <legend>Usage records (days)</legend>
+              <div class="field">
+                <label for="b-umin">Shortest period allowed</label>
+                <input id="b-umin" type="text" inputmode="numeric" [value]="inputs().usageMin" (input)="set('usageMin', $any($event.target).value)" [attr.aria-invalid]="errors().usageMin ? 'true' : null" />
+                @if (errors().usageMin; as m) {
+                  <p class="error-text">{{ m }}</p>
+                }
+              </div>
+              <div class="field">
+                <label for="b-umax">Longest period allowed</label>
+                <input id="b-umax" type="text" inputmode="numeric" [value]="inputs().usageMax" (input)="set('usageMax', $any($event.target).value)" [attr.aria-invalid]="errors().usageMax ? 'true' : null" />
+                @if (errors().usageMax; as m) {
+                  <p class="error-text">{{ m }}</p>
+                }
+              </div>
+            </fieldset>
+            <p class="hint">Leave a field empty for no bound. Retention periods are a legal decision: do not enter numbers until they are agreed.</p>
+            <div class="actions">
+              <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Saving...' : 'Save bounds' }}</button>
+              <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
+            </div>
+          </form>
+        }
+      </section>
+    }
+  }
+}

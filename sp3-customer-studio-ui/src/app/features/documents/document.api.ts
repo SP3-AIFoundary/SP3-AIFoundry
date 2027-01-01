@@ -44,6 +44,11 @@ export class DocumentApi {
     return this.http.post<DocumentItem>(`${this.doc(id)}/restore`, null, { headers: this.ifMatch(version) }).pipe(this.mapError());
   }
 
+  /** Permanent deletion of an archived document (owner only). The answer is empty (204). */
+  deletePermanently(id: string, version: number): Observable<void> {
+    return this.http.delete<void>(this.doc(id), { headers: this.ifMatch(version) }).pipe(this.mapError());
+  }
+
   private doc(id: string): string {
     return `${this.base}/documents/${encodeURIComponent(id)}`;
   }

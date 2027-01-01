@@ -24,7 +24,7 @@ class DocumentAccessRepository {
     }
 
     Optional<Locked> find(UUID tenant, UUID document, boolean forUpdate) {
-        return jdbc.sql("SELECT access_mode, version FROM knowledge.documents WHERE tenant_id = :tenant AND document_id = :document"
+        return jdbc.sql("SELECT access_mode, version FROM knowledge.documents WHERE tenant_id = :tenant AND document_id = :document AND status <> 'DELETED'"
                         + (forUpdate ? " FOR UPDATE" : ""))
                 .param("tenant", tenant).param("document", document)
                 .query((rs, n) -> new Locked(rs.getString(1), rs.getLong(2))).optional();

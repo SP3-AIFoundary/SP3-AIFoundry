@@ -137,11 +137,11 @@ class SubscriptionRepository {
     }
 
     long countDocuments(UUID tenant) {
-        return jdbc.sql("SELECT count(*) FROM knowledge.documents WHERE tenant_id = :tenant").param("tenant", tenant).query(Long.class).single();
+        return jdbc.sql("SELECT count(*) FROM knowledge.documents WHERE tenant_id = :tenant AND status <> 'DELETED'").param("tenant", tenant).query(Long.class).single();
     }
 
     long storedBytes(UUID tenant) {
-        return jdbc.sql("SELECT coalesce(sum(size_bytes), 0) FROM knowledge.document_versions WHERE tenant_id = :tenant")
+        return jdbc.sql("SELECT coalesce(sum(size_bytes), 0) FROM knowledge.document_versions WHERE tenant_id = :tenant AND object_deleted_at IS NULL")
                 .param("tenant", tenant).query(Long.class).single();
     }
 }

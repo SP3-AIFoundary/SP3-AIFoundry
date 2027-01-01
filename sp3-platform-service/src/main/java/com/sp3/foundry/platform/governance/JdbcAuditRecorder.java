@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Minimal append-only writer for governance.audit_logs (table created by V4; EPIC-11 extends it). */
+/** Append-only writer for governance.audit_logs (V4). EPIC-11: details pass the {@link AuditDetailsGuard} first. */
 @Component
 public class JdbcAuditRecorder implements AuditRecorder {
 
@@ -55,7 +55,7 @@ public class JdbcAuditRecorder implements AuditRecorder {
 
     private String toJson(AuditEvent e) {
         try {
-            return mapper.writeValueAsString(e.details() == null ? java.util.Map.of() : e.details());
+            return mapper.writeValueAsString(AuditDetailsGuard.sanitize(e.action(), e.details()));
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Audit details could not be serialised", ex);
         }

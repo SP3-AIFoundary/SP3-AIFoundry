@@ -3,6 +3,7 @@ package com.sp3.foundry.platform.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sp3.foundry.platform.common.api.ApiError;
 import com.sp3.foundry.platform.common.web.TraceContext;
+import com.sp3.foundry.platform.governance.AccessDeniedAuditor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -22,8 +23,11 @@ public class JsonSecurityHandlers implements AuthenticationEntryPoint, AccessDen
 
     private final ObjectMapper mapper;
 
-    public JsonSecurityHandlers(ObjectMapper mapper) {
+    private final AccessDeniedAuditor deniedAuditor;
+
+    public JsonSecurityHandlers(ObjectMapper mapper, AccessDeniedAuditor deniedAuditor) {
         this.mapper = mapper;
+        this.deniedAuditor = deniedAuditor;
     }
 
     @Override
@@ -36,6 +40,7 @@ public class JsonSecurityHandlers implements AuthenticationEntryPoint, AccessDen
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException ex)
             throws IOException {
+        deniedAuditor.record(request);
         write(response, HttpStatus.FORBIDDEN, "FORBIDDEN", "You do not have permission to perform this action.");
     }
 

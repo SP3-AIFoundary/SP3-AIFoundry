@@ -336,7 +336,7 @@ class ModelRegistryApiIT {
 
         JsonNode saved = read(send(put(base + "/secret-reference"), token, etagOf(provider), map("secretReference", SECRET_NAME)).andExpect(status().isOk()));
         assertThat(saved.get("version").asLong()).isGreaterThan(provider.get("version").asLong());
-        String details = jdbc.queryForObject("SELECT details_json::text FROM governance.audit_logs WHERE action = 'MODEL_PROVIDER_SECRET_REF_SET' AND resource_id = ?",
+        String details = DB.adminJdbc().queryForObject("SELECT details_json::text FROM governance.audit_logs WHERE action = 'MODEL_PROVIDER_SECRET_REF_SET' AND resource_id = ?",
                 String.class, provider.get("providerId").asText());
         assertThat(details).contains("SECRET_MANAGER").doesNotContain("projects/").doesNotContain(SECRET_NAME);
     }
@@ -483,7 +483,7 @@ class ModelRegistryApiIT {
         // Disabling is always allowed, even when the provider is no longer active.
         enable(platform, org.tenant(), reloaded, "CHAT", false).andExpect(status().isOk());
 
-        Long audited = jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'TENANT_MODEL_ACCESS_CHANGED' AND tenant_id = ?", Long.class, org.tenant());
+        Long audited = DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'TENANT_MODEL_ACCESS_CHANGED' AND tenant_id = ?", Long.class, org.tenant());
         assertThat(audited).isGreaterThanOrEqualTo(4L);
     }
 
@@ -578,10 +578,10 @@ class ModelRegistryApiIT {
             TestOnlyGatewayParts.FAIL_WITH.set(null);
         }
 
-        Long tests = jdbc.queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'MODEL_CONNECTION_TESTED' AND resource_id = ?",
+        Long tests = DB.adminJdbc().queryForObject("SELECT count(*) FROM governance.audit_logs WHERE action = 'MODEL_CONNECTION_TESTED' AND resource_id = ?",
                 Long.class, chat.get("modelId").asText());
         assertThat(tests).isEqualTo(2L);
-        String details = jdbc.queryForObject("SELECT string_agg(details_json::text, ' ') FROM governance.audit_logs WHERE action = 'MODEL_CONNECTION_TESTED' AND resource_id = ?",
+        String details = DB.adminJdbc().queryForObject("SELECT string_agg(details_json::text, ' ') FROM governance.audit_logs WHERE action = 'MODEL_CONNECTION_TESTED' AND resource_id = ?",
                 String.class, chat.get("modelId").asText());
         assertThat(details).doesNotContain(SECRET_NAME).doesNotContain("test-only-credential").contains("TIMEOUT");
     }

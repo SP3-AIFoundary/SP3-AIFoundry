@@ -66,7 +66,7 @@ class DocumentRepository {
     private static final String ACCESS_FILTER = "AND (CAST(:manage AS BOOLEAN) OR d.document_id IN "
             + "(SELECT r.document_id FROM knowledge.readable_documents(:tenant, :user) r)) ";
 
-    private static final String LIST_FILTER = "WHERE d.tenant_id = :tenant AND k.kb_id = :kb " + ACCESS_FILTER
+    private static final String LIST_FILTER = "WHERE d.tenant_id = :tenant AND k.kb_id = :kb AND d.status <> 'DELETED' " + ACCESS_FILTER
             + "AND (CAST(:status AS VARCHAR) IS NULL OR d.status = CAST(:status AS VARCHAR)) "
             + "AND (CAST(:pattern AS VARCHAR) IS NULL OR lower(d.file_name) LIKE lower(CAST(:pattern AS VARCHAR)) ESCAPE '\\')";
 
@@ -97,12 +97,12 @@ class DocumentRepository {
     }
 
     long documentCount(UUID tenant) {
-        return jdbc.sql("SELECT count(*) FROM knowledge.documents WHERE tenant_id = :tenant").param("tenant", tenant)
+        return jdbc.sql("SELECT count(*) FROM knowledge.documents WHERE tenant_id = :tenant AND status <> 'DELETED'").param("tenant", tenant)
                 .query(Long.class).single();
     }
 
     long storedBytes(UUID tenant) {
-        return jdbc.sql("SELECT coalesce(sum(size_bytes), 0) FROM knowledge.document_versions WHERE tenant_id = :tenant")
+        return jdbc.sql("SELECT coalesce(sum(size_bytes), 0) FROM knowledge.document_versions WHERE tenant_id = :tenant AND object_deleted_at IS NULL")
                 .param("tenant", tenant).query(Long.class).single();
     }
 
@@ -117,7 +117,7 @@ class DocumentRepository {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM knowledge.kb_documents k "
                         + "JOIN knowledge.documents d ON d.tenant_id = k.tenant_id AND d.document_id = k.document_id "
                         + "JOIN knowledge.document_versions v ON v.tenant_id = d.tenant_id AND v.version_id = d.current_version_id "
-                        + "WHERE k.tenant_id = :tenant AND k.kb_id = :kb AND v.checksum_sha256 = :checksum)")
+                        + "WHERE k.tenant_id = :tenant AND k.kb_id = :kb AND d.status <> 'DELETED' AND v.checksum_sha256 = :checksum)")
                 .param("tenant", tenant).param("kb", kb).param("checksum", checksum).query(Boolean.class).single();
     }
 
@@ -182,22 +182,63 @@ class DocumentRepository {
                 .param("actor", actor).param("tenant", tenant).param("document", document).update();
     }
 
+    // ---- permanent deletion (EPIC-11) ----------------------------------------------------------------------------
+
+    record DeletableVersion(UUID versionId, String objectKey) {}
+
+    boolean legalHoldActive(UUID tenant) {
+        return jdbc.sql("SELECT governance.legal_hold_active(:tenant)").param("tenant", tenant).query(Boolean.class).single();
+    }
+
+    /** Removes the chunks (and, by cascade, the vectors) of every version of the document; returns the number of chunks. */
+    int deleteDocumentChunks(UUID tenant, UUID document) {
+        return jdbc.sql("DELETE FROM knowledge.document_chunks WHERE tenant_id = :tenant AND document_id = :document")
+                .param("tenant", tenant).param("document", document).update();
+    }
+
+    int versionCount(UUID tenant, UUID document) {
+        return jdbc.sql("SELECT count(*) FROM knowledge.document_versions WHERE tenant_id = :tenant AND document_id = :document")
+                .param("tenant", tenant).param("document", document).query(Integer.class).single();
+    }
+
+    void markDeleted(UUID tenant, UUID document, UUID actor) {
+        jdbc.sql("UPDATE knowledge.documents SET status = 'DELETED', deleted_by = :actor, deleted_at = now(), updated_by = :actor, "
+                        + "version = version + 1 WHERE tenant_id = :tenant AND document_id = :document")
+                .param("actor", actor).param("tenant", tenant).param("document", document).update();
+    }
+
+    /** Stored files of deleted documents that are still to be removed from storage. */
+    List<DeletableVersion> pendingFiles(UUID tenant, UUID document) {
+        return jdbc.sql("SELECT v.version_id, v.object_key FROM knowledge.document_versions v JOIN knowledge.documents d "
+                        + "ON d.tenant_id = v.tenant_id AND d.document_id = v.document_id WHERE v.tenant_id = :tenant AND d.status = 'DELETED' "
+                        + "AND v.object_deleted_at IS NULL AND (CAST(:document AS UUID) IS NULL OR v.document_id = CAST(:document AS UUID)) "
+                        + "ORDER BY v.created_at LIMIT 500")
+                .param("tenant", tenant).param("document", document)
+                .query((rs, n) -> new DeletableVersion(rs.getObject(1, UUID.class), rs.getString(2))).list();
+    }
+
+    void markFileDeleted(UUID tenant, UUID version) {
+        jdbc.sql("UPDATE knowledge.document_versions SET object_deleted_at = now() WHERE tenant_id = :tenant AND version_id = :version "
+                        + "AND object_deleted_at IS NULL")
+                .param("tenant", tenant).param("version", version).update();
+    }
+
     // ---- reads ---------------------------------------------------------------------------------------------------
 
     Optional<DocRow> find(UUID tenant, UUID document) {
-        return jdbc.sql(DOC_SELECT + "WHERE d.tenant_id = :tenant AND d.document_id = :document")
+        return jdbc.sql(DOC_SELECT + "WHERE d.tenant_id = :tenant AND d.document_id = :document AND d.status <> 'DELETED'")
                 .param("tenant", tenant).param("document", document).query(DOC).optional();
     }
 
     /** Like {@link #find}, but a document the user may not read is reported as absent (404, never 403). */
     Optional<DocRow> findReadable(UUID tenant, UUID document, UUID user, boolean manage) {
-        return jdbc.sql(DOC_SELECT + "WHERE d.tenant_id = :tenant AND d.document_id = :document " + ACCESS_FILTER)
+        return jdbc.sql(DOC_SELECT + "WHERE d.tenant_id = :tenant AND d.document_id = :document AND d.status <> 'DELETED' " + ACCESS_FILTER)
                 .param("tenant", tenant).param("document", document).param("user", user).param("manage", manage)
                 .query(DOC).optional();
     }
 
     Optional<DocRow> findForUpdate(UUID tenant, UUID document) {
-        return jdbc.sql(DOC_SELECT + "WHERE d.tenant_id = :tenant AND d.document_id = :document FOR UPDATE OF d")
+        return jdbc.sql(DOC_SELECT + "WHERE d.tenant_id = :tenant AND d.document_id = :document AND d.status <> 'DELETED' FOR UPDATE OF d")
                 .param("tenant", tenant).param("document", document).query(DOC).optional();
     }
 

@@ -30,4 +30,17 @@ public class RlsContext {
                 .param("platform", platformScope ? "on" : "")
                 .query().listOfRows();
     }
+
+    /**
+     * For the retention job only (EPIC-11): works on one tenant (or none, to list the tenants that have a retention period) and sets
+     * sp3.retention_job, which the delete policies of V31 require. The database still deletes only rows older than the tenant's own
+     * period and never while a legal hold is active.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void applyRetentionJob(UUID tenantId) {
+        jdbc.sql("SELECT set_config('sp3.tenant_id', :tenant, true), set_config('sp3.user_id', '', true), "
+                        + "set_config('sp3.platform_scope', '', true), set_config('sp3.retention_job', 'on', true)")
+                .param("tenant", tenantId == null ? "" : tenantId.toString())
+                .query().listOfRows();
+    }
 }

@@ -102,6 +102,8 @@ export function documentProblemView(problem: ApiProblem): ProblemView & { stale:
     case 'DOCUMENT_ALREADY_ARCHIVED':
     case 'DOCUMENT_NOT_ARCHIVED':
       return { kind: 'error', heading: 'Already changed', message: 'Someone else has already changed the status of this document. Reload to see its current state.', stale };
+    case 'LEGAL_HOLD_ACTIVE':
+      return { kind: 'error', heading: 'Legal hold active', message: 'A legal hold is active, so nothing can be permanently deleted until it is lifted.', stale: false };
     case 'DOCUMENT_ARCHIVED':
       return { kind: 'error', heading: 'Archived', message: 'This document is archived. Restore it first.', stale };
     case 'DOCUMENT_NOT_RETRYABLE':

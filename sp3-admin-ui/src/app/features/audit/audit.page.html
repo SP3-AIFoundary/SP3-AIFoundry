@@ -1,0 +1,137 @@
+<div class="page-head"><h1>Audit trail</h1></div>
+<p class="hint">
+  Who did what, and when, across the platform. Entries hold ids, codes and counts, never documents, questions or answers. Reading a
+  tenant's trail is itself recorded and the tenant can see it. Without dates the page shows the last 7 days (at most 92 days at a time).
+</p>
+
+<form class="filters card" (submit)="$event.preventDefault(); search()" aria-label="Filter the audit trail">
+  <div class="field">
+    <label for="a-tenant">Tenant ID (optional)</label>
+    <input id="a-tenant" type="text" autocomplete="off" [value]="tenantId()" (input)="tenantId.set($any($event.target).value)" />
+  </div>
+  <div class="field">
+    <label for="a-from">From</label>
+    <input id="a-from" type="datetime-local" [value]="from()" (input)="from.set($any($event.target).value)" />
+  </div>
+  <div class="field">
+    <label for="a-to">To</label>
+    <input id="a-to" type="datetime-local" [value]="to()" (input)="to.set($any($event.target).value)" />
+  </div>
+  <div class="field">
+    <label for="a-action">Action</label>
+    <select id="a-action" (change)="action.set($any($event.target).value)">
+      <option value="" [selected]="action() === ''">Any action</option>
+      @for (a of actions(); track a) {
+        <option [value]="a" [selected]="a === action()">{{ a }}</option>
+      }
+    </select>
+  </div>
+  <div class="field">
+    <label for="a-outcome">Outcome</label>
+    <select id="a-outcome" (change)="setOutcome($any($event.target).value)">
+      <option value="" [selected]="outcome() === ''">Any outcome</option>
+      @for (o of outcomes; track o) {
+        <option [value]="o" [selected]="o === outcome()">{{ outcomeLabel[o] }}</option>
+      }
+    </select>
+  </div>
+  <div class="field">
+    <label for="a-rtype">Resource type</label>
+    <input id="a-rtype" type="text" autocomplete="off" placeholder="e.g. DOCUMENT" [value]="resourceType()" (input)="resourceType.set($any($event.target).value)" />
+  </div>
+  <div class="field">
+    <label for="a-rid">Resource ID</label>
+    <input id="a-rid" type="text" autocomplete="off" [value]="resourceId()" (input)="resourceId.set($any($event.target).value)" />
+  </div>
+  <div class="actions">
+    <button type="submit" class="primary">Show</button>
+    <button type="button" (click)="clear()">Clear filters</button>
+    <button type="button" (click)="exportCsv()" [disabled]="exporting()">{{ exporting() ? 'Exporting...' : 'Export CSV' }}</button>
+  </div>
+</form>
+@if (formError(); as f) {
+  <div class="banner" role="alert">{{ f }}</div>
+}
+<div role="status" aria-live="polite">
+  @if (exportNote(); as n) {
+    <div class="notice" data-kind="success"><span>{{ n }}</span></div>
+  }
+  @if (exportError(); as n) {
+    <div class="banner" role="alert">{{ n }}</div>
+  }
+</div>
+
+@switch (phase()) {
+  @case ('loading') {
+    <div aria-busy="true" aria-label="Loading the audit trail"><div class="skeleton"></div><div class="skeleton"></div></div>
+  }
+  @case ('error') {
+    @if (view(); as v) {
+      <app-state-message [kind]="v.kind" [heading]="v.heading" [message]="v.message" [traceId]="problem()?.traceId ?? null">
+        <button type="button" class="primary" (click)="search()">Try again</button>
+      </app-state-message>
+    }
+  }
+  @case ('ready') {
+    @if (entries().length === 0) {
+      <app-state-message kind="empty" heading="No entries" message="Nothing was recorded for these filters in this period." />
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Audit entries, newest first</caption>
+          <thead>
+            <tr>
+              <th scope="col">When</th>
+              <th scope="col">Who</th>
+              <th scope="col">Action</th>
+              <th scope="col">Resource</th>
+              <th scope="col">Outcome</th>
+              <th scope="col">Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (e of entries(); track e.auditId) {
+              <tr>
+                <td><time [attr.datetime]="e.occurredAt">{{ e.occurredAt | date: 'medium' }}</time></td>
+                <td>{{ actor(e) }}</td>
+                <td><code>{{ e.action }}</code></td>
+                <td>
+                  {{ e.resourceType }}
+                  @if (e.resourceId) {
+                    <br /><code>{{ e.resourceId }}</code>
+                  }
+                  @if (e.tenantId) {
+                    <br /><span class="muted">tenant <code>{{ e.tenantId }}</code></span>
+                  }
+                </td>
+                <td><span class="badge" [attr.data-outcome]="e.outcome">{{ outcomeLabel[e.outcome] }}</span></td>
+                <td>
+                  @if (lines(e.details).length > 0 || e.traceId) {
+                    <details>
+                      <summary>Show</summary>
+                      <ul class="plain">
+                        @for (l of lines(e.details); track l) {
+                          <li>{{ l }}</li>
+                        }
+                        @if (e.traceId) {
+                          <li class="muted">reference: {{ e.traceId }}</li>
+                        }
+                      </ul>
+                    </details>
+                  } @else {
+                    <span class="muted">-</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (nextCursor()) {
+        <div class="actions">
+          <button type="button" (click)="more()" [disabled]="loadingMore()">{{ loadingMore() ? 'Loading...' : 'Show older entries' }}</button>
+        </div>
+      }
+    }
+  }
+}

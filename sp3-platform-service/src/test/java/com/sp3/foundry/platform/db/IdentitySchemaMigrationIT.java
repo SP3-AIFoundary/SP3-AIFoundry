@@ -141,11 +141,11 @@ class IdentitySchemaMigrationIT {
     void seededRolesAndPermissions() throws SQLException {
         try (Connection c = admin(db)) {
             assertThat(count(c, "SELECT count(*) FROM identity.roles")).isEqualTo(5);
-            assertThat(count(c, "SELECT count(*) FROM identity.permissions")).isEqualTo(22);
+            assertThat(count(c, "SELECT count(*) FROM identity.permissions")).isEqualTo(27);
             String perms = "SELECT count(*) FROM identity.role_permissions rp JOIN identity.roles r USING (role_id) WHERE r.code = '%s'";
-            assertThat(count(c, perms.formatted("PLATFORM_ADMIN"))).isEqualTo(10);
-            assertThat(count(c, perms.formatted("TENANT_OWNER"))).isEqualTo(12);
-            assertThat(count(c, perms.formatted("TENANT_ADMIN"))).isEqualTo(12);
+            assertThat(count(c, perms.formatted("PLATFORM_ADMIN"))).isEqualTo(12);
+            assertThat(count(c, perms.formatted("TENANT_OWNER"))).isEqualTo(15);
+            assertThat(count(c, perms.formatted("TENANT_ADMIN"))).isEqualTo(14);
             assertThat(count(c, perms.formatted("TENANT_MEMBER"))).isEqualTo(3);
             assertThat(count(c, perms.formatted("TENANT_REVIEWER"))).isEqualTo(3);
             assertThat(count(c, "SELECT count(*) FROM identity.permissions p WHERE p.scope = 'TENANT' AND NOT EXISTS ("
@@ -217,7 +217,7 @@ class IdentitySchemaMigrationIT {
                     .hasMessageContaining("ck_invitations_expiry");
             exec(c, "UPDATE identity.invitations SET status = 'REVOKED', revoked_at = now() WHERE token_hash = '" + h1 + "'");
             exec(c, insert.formatted(h2));
-            assertThatThrownBy(() -> exec(c, "DELETE FROM identity.invitations")).hasMessageContaining("permission denied");
+            assertThatThrownBy(() -> exec(c, "DELETE FROM identity.invitations")).hasMessageContaining("30 days after it expired");
         }
     }
 

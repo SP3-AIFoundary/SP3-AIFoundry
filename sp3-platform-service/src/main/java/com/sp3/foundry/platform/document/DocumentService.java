@@ -223,6 +223,72 @@ public class DocumentService {
         });
     }
 
+    /**
+     * Permanent deletion of an ARCHIVED document (EPIC-11, decision E-11). Chunks and vectors are removed and the document row stays as
+     * a tombstone (so that citations, history and the audit trail still make sense); its stored files are removed from storage afterwards.
+     * Refused while a legal hold is active, in the database as well. A file that cannot be removed now is removed by the daily housekeeping.
+     */
+    public void deletePermanently(UUID caller, UUID tenant, UUID document, long version) {
+        List<DocumentRepository.DeletableVersion> files = tx.execute(s -> {
+            rls.apply(tenant, caller, false);
+            requireWritable(tenant);
+            DocRow current = lock(tenant, document, version);
+            if (!ARCHIVED.equals(current.status())) {
+                throw ApiException.conflict("DOCUMENT_NOT_ARCHIVED", "Only an archived document can be deleted for good. Archive it first.");
+            }
+            if (repository.legalHoldActive(tenant)) {
+                throw ApiException.conflict("LEGAL_HOLD_ACTIVE", "A legal hold is active, so nothing can be permanently deleted.");
+            }
+            int versions = repository.versionCount(tenant, document);
+            int chunks = repository.deleteDocumentChunks(tenant, document);
+            repository.markDeleted(tenant, document, caller);
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("versions", versions);
+            details.put("chunksDeleted", chunks);
+            record(tenant, caller, "DOCUMENT_DELETED", document, details);
+            return repository.pendingFiles(tenant, document);
+        });
+        removeFiles(tenant, files);
+    }
+
+    /** Removes the stored files of deleted documents that are still in storage (housekeeping). Returns how many were removed. */
+    public int sweepStoredFiles(UUID tenant) {
+        List<DocumentRepository.DeletableVersion> files = tx.execute(s -> {
+            rls.apply(tenant, null, false);
+            return repository.pendingFiles(tenant, null);
+        });
+        return removeFiles(tenant, files);
+    }
+
+    private int removeFiles(UUID tenant, List<DocumentRepository.DeletableVersion> files) {
+        if (files == null || files.isEmpty()) {
+            return 0;
+        }
+        Boolean hold = tx.execute(s -> {
+            rls.apply(tenant, null, false);
+            return repository.legalHoldActive(tenant);
+        });
+        if (Boolean.TRUE.equals(hold)) {
+            return 0;
+        }
+        int removed = 0;
+        for (DocumentRepository.DeletableVersion file : files) {
+            try {
+                storage.delete(file.objectKey());
+                tx.executeWithoutResult(s -> {
+                    rls.apply(tenant, null, false);
+                    repository.markFileDeleted(tenant, file.versionId());
+                });
+                removed++;
+            } catch (IOException | RuntimeException e) {
+                // the file stays listed as pending and is retried by the next housekeeping run; the key is not logged
+                log.warn("A stored file of a deleted document could not be removed yet: tenant={} version={} error={}", tenant,
+                        file.versionId(), e.getClass().getSimpleName());
+            }
+        }
+        return removed;
+    }
+
     // ---- upload helpers ------------------------------------------------------------------------------------------
 
     private record Intake(String fileName, String extension) {}

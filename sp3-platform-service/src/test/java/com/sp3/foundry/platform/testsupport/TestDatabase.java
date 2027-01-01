@@ -5,6 +5,8 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 
@@ -23,6 +25,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
 public record TestDatabase(String jdbcUrl, String adminUser, String adminPassword, String appRole, String appPassword) {
 
     private static PostgreSQLContainer<?> container;
+
+    /**
+     * A JdbcTemplate that runs as the database owner. Since EPIC-11 the audit log has row-level security, so a test that reads
+     * audit rows with the runtime role and no tenant context sees nothing; tests read the log through this one instead.
+     */
+    public JdbcTemplate adminJdbc() {
+        return new JdbcTemplate(new DriverManagerDataSource(jdbcUrl, adminUser, adminPassword));
+    }
 
     public static synchronized TestDatabase create() {
         String id = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
