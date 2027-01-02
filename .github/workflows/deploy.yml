@@ -1,0 +1,145 @@
+# Build, scan, publish and deploy (EPIC-12, R-08). Staging deploys on every push to main; production only when someone starts this
+# workflow by hand AND the GitHub environment "production" has been approved (set "required reviewers" on that environment).
+# NOT RUN by the author. One-time setup is in sp3-deployment/gcp/README.md (GitHub environment variables and approval rules).
+#
+# Rollout of one service:  new revision with NO traffic  ->  smoke test on its private tag address  ->  10 percent  ->  wait and re-check
+#                          ->  100 percent.   Any failure  ->  traffic goes back to the previous revision.
+# The API runs the Flyway migrations when the new revision starts, BEFORE it gets traffic: every migration must therefore work with
+# the previous application version too (add first, remove later).
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sp3-platform-service/**"
+      - "sp3-admin-ui/**"
+      - "sp3-customer-studio-ui/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Where to deploy"
+        type: choice
+        options: [staging, production]
+        default: staging
+      git_ref:
+        description: "Branch, tag or commit to deploy (it must already have passed CI)"
+        default: main
+
+permissions:
+  contents: read
+  id-token: write # workload identity federation: no key file is stored anywhere
+
+concurrency:
+  group: deploy-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    env:
+      # Set as variables of the GitHub ENVIRONMENT (not secrets; none of them is secret):
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      NAME_PREFIX: ${{ vars.SP3_NAME_PREFIX || 'sp3' }}
+      ENVIRONMENT: ${{ github.event.inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.git_ref || github.sha }}
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Names
+        run: |
+          echo "PREFIX=${NAME_PREFIX}-${ENVIRONMENT}" >> "$GITHUB_ENV"
+          echo "REGISTRY=${REGION}-docker.pkg.dev/${PROJECT_ID}/${NAME_PREFIX}-${ENVIRONMENT}-images" >> "$GITHUB_ENV"
+          echo "TAG=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_ENV"
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+
+      - name: Build images
+        run: |
+          docker build -t "$REGISTRY/api:$TAG"          sp3-platform-service
+          docker build -t "$REGISTRY/admin-ui:$TAG"     sp3-admin-ui
+          docker build -t "$REGISTRY/studio-ui:$TAG"    sp3-customer-studio-ui
+
+      - name: Scan images (fail on fixable high or critical findings)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image \
+            --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress "$REGISTRY/api:$TAG"
+          for app in admin-ui studio-ui; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image \
+              --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed --no-progress "$REGISTRY/$app:$TAG"
+          done
+
+      - name: Publish images and remember their digests
+        run: |
+          for app in api admin-ui studio-ui; do
+            docker push "$REGISTRY/$app:$TAG"
+            digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$REGISTRY/$app:$TAG")
+            echo "IMAGE_$(echo "$app" | tr 'a-z-' 'A-Z_')=$digest" >> "$GITHUB_ENV"
+          done
+
+      # ---------- a function used by every service below ----------
+      - name: Deploy API, worker, then the UIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROLLBACK_SVC=""; ROLLBACK_PREV=""
+          # Runs on ANY failure or explicit exit while a service is mid-rollout: traffic goes back to the previous revision.
+          trap 'if [ -n "$ROLLBACK_SVC" ] && [ -n "$ROLLBACK_PREV" ]; then echo "Rolling $ROLLBACK_SVC back to $ROLLBACK_PREV"; gcloud run services update-traffic "$ROLLBACK_SVC" --region "$REGION" --to-revisions="$ROLLBACK_PREV=100" || true; fi' EXIT
+          rollout() { # rollout <service> <image> <has_public_address: yes|no>
+            local svc="$1" image="$2" public="$3"
+            local previous
+            previous=$(gcloud run services describe "$svc" --region "$REGION" --format='value(status.latestReadyRevisionName)' || true)
+            echo "::group::$svc (previous revision: ${previous:-none})"
+            ROLLBACK_SVC="$svc"; ROLLBACK_PREV="$previous"
+
+            gcloud run deploy "$svc" --region "$REGION" --image "$image" --no-traffic --tag candidate --quiet
+
+            if [ "$public" = "yes" ]; then
+              local url
+              url=$(gcloud run services describe "$svc" --region "$REGION" --format=json | jq -r '.status.traffic[] | select(.tag=="candidate") | .url')
+              echo "Smoke test on the candidate address"
+              if [[ "$svc" == *-api ]]; then path=/actuator/health/readiness; else path=/healthz; fi
+              for i in 1 2 3 4 5 6; do
+                code=$(curl -s -o /dev/null -w '%{http_code}' "$url$path" || true)
+                [ "$code" = "200" ] && break
+                sleep 10
+              done
+              [ "$code" = "200" ] || { echo "Smoke test failed ($code)"; exit 1; }
+            fi
+
+            if [ "$ENVIRONMENT" = "production" ] && [ -n "$previous" ]; then
+              gcloud run services update-traffic "$svc" --region "$REGION" --to-tags candidate=10
+              echo "10 percent of traffic on the new revision; watching for 3 minutes"
+              sleep 180
+              if [ "$public" = "yes" ] && [[ "$svc" == *-api ]]; then
+                code=$(curl -s -o /dev/null -w '%{http_code}' "$(gcloud run services describe "$svc" --region "$REGION" --format='value(status.url)')/actuator/health/readiness" || true)
+                [ "$code" = "200" ] || { echo "Health check failed at 10 percent ($code)"; exit 1; }
+              fi
+            fi
+            gcloud run services update-traffic "$svc" --region "$REGION" --to-latest
+            gcloud run services update-traffic "$svc" --region "$REGION" --remove-tags candidate --quiet || true
+            ROLLBACK_SVC=""; ROLLBACK_PREV=""
+            echo "::endgroup::"
+          }
+
+          rollout "${PREFIX}-api"       "$IMAGE_API"        yes
+          rollout "${PREFIX}-worker"    "$IMAGE_API"        no
+          rollout "${PREFIX}-admin-ui"  "$IMAGE_ADMIN_UI"   yes
+          rollout "${PREFIX}-studio-ui" "$IMAGE_STUDIO_UI"  yes
+
+      - name: Final check
+        run: |
+          api_url=$(gcloud run services describe "${PREFIX}-api" --region "$REGION" --format='value(status.url)')
+          curl -fsS "$api_url/actuator/health/readiness"
+          echo
+          echo "Deployed $TAG to $ENVIRONMENT"

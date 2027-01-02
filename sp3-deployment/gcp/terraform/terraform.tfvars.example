@@ -1,0 +1,14 @@
+# Copy to <environment>.tfvars, fill in, and run:  terraform apply -var-file=<environment>.tfvars
+# Nothing here is a secret. Do NOT commit real tfvars files that contain billing or account ids you consider private.
+project_id        = "REPLACE-with-your-project-id"
+region            = "REPLACE-with-your-region"      # decision G-04
+environment       = "staging"                       # or production (use a separate project for each)
+github_repository = "REPLACE-owner/repo"
+
+# production suggestions
+# db_availability_type   = "REGIONAL"
+# db_tier                = "db-custom-4-15360"
+# api_min_instances      = 1
+# retention_job_enabled  = false   # turn on only after the legal retention periods are decided
+# alert_email            = "ops@example.com"
+# budget_amount          = 0       # your number; also set billing_account_id

@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+local-documents/
+local-invitations/
+.env
+*.pem
